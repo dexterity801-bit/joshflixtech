@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import ContinueWatching from "./components/ContinueWatching";
 
 type Season = {
   id: string;
@@ -22,6 +23,8 @@ type Episode = {
   duration_minutes: number | null;
   still_url: string | null;
   trailer_url: string | null;
+  video_url: string | null;
+  video_path: string | null;
 };
 
 type Movie = {
@@ -39,17 +42,9 @@ type Movie = {
 };
 
 const categories = [
-  "All",
-  "Action",
-  "Adventure",
-  "Sci-Fi",
-  "Drama",
-  "Crime",
-  "Fantasy",
-  "Thriller",
-  "Horror",
-  "Comedy",
-  "Mystery",
+  "All", "Action", "Adventure", "Sci-Fi", "Drama",
+  "Crime", "Fantasy", "Thriller", "Horror",
+  "Comedy", "Mystery",
 ];
 
 export default function Home() {
@@ -57,18 +52,19 @@ export default function Home() {
   const [tvShows, setTvShows] = useState<Movie[]>([]);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
+
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [selectedSeason, setSelectedSeason] = useState<Season | null>(null);
   const [episodes, setEpisodes] = useState<Episode[]>([]);
   const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
+
   const [seasonsLoading, setSeasonsLoading] = useState(false);
   const [episodesLoading, setEpisodesLoading] = useState(false);
   const [seriesError, setSeriesError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Retrieve published movies and TV shows from Supabase
   useEffect(() => {
     let active = true;
 
@@ -98,14 +94,13 @@ export default function Home() {
       setLoading(false);
     }
 
-    loadCatalogue();
+    void loadCatalogue();
 
     return () => {
       active = false;
     };
   }, []);
 
-  // Load published seasons whenever a TV show is opened.
   useEffect(() => {
     let active = true;
 
@@ -119,6 +114,7 @@ export default function Home() {
       if (!selectedMovie || selectedMovie.content_type !== "tv_show") return;
 
       setSeasonsLoading(true);
+
       const { data, error } = await supabase
         .from("seasons")
         .select("id, tv_show_id, season_number, title, description, release_year")
@@ -127,56 +123,67 @@ export default function Home() {
         .order("season_number", { ascending: true });
 
       if (!active) return;
+
       if (error) {
         console.error("Season loading error:", error.message);
         setSeriesError("Unable to load seasons. Please try again later.");
       } else {
         setSeasons((data ?? []) as Season[]);
       }
+
       setSeasonsLoading(false);
     }
 
-    loadSeasons();
-    return () => { active = false; };
+    void loadSeasons();
+
+    return () => {
+      active = false;
+    };
   }, [selectedMovie]);
 
-  // Load published episodes whenever a season is selected.
   useEffect(() => {
     let active = true;
 
     async function loadEpisodes() {
       setEpisodes([]);
       setSelectedEpisode(null);
+      setSeriesError("");
+
       if (!selectedSeason) return;
 
       setEpisodesLoading(true);
+
       const { data, error } = await supabase
         .from("episodes")
-        .select("id, season_id, episode_number, title, description, duration_minutes, still_url, trailer_url")
+        .select(
+          "id, season_id, episode_number, title, description, duration_minutes, still_url, trailer_url, video_url, video_path"
+        )
         .eq("season_id", selectedSeason.id)
         .eq("status", "published")
         .order("episode_number", { ascending: true });
 
       if (!active) return;
+
       if (error) {
         console.error("Episode loading error:", error.message);
         setSeriesError("Unable to load episodes. Please try again later.");
       } else {
         setEpisodes((data ?? []) as Episode[]);
       }
+
       setEpisodesLoading(false);
     }
 
-    loadEpisodes();
-    return () => { active = false; };
+    void loadEpisodes();
+
+    return () => {
+      active = false;
+    };
   }, [selectedSeason]);
 
-  // Search and category filtering
   const filteredMovies = useMemo(() => {
     return movies.filter((movie) => {
-      const matchesSearch = movie.title
-        .toLowerCase()
-        .includes(search.toLowerCase());
+      const matchesSearch = movie.title.toLowerCase().includes(search.toLowerCase());
 
       const matchesCategory =
         category === "All" ||
@@ -188,12 +195,9 @@ export default function Home() {
     });
   }, [movies, search, category]);
 
-  // Apply the same search and category filters to TV shows
   const filteredTvShows = useMemo(() => {
     return tvShows.filter((show) => {
-      const matchesSearch = show.title
-        .toLowerCase()
-        .includes(search.toLowerCase());
+      const matchesSearch = show.title.toLowerCase().includes(search.toLowerCase());
 
       const matchesCategory =
         category === "All" ||
@@ -207,30 +211,21 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-[#08090d] text-white">
-
       {/* NAVIGATION */}
       <header className="sticky top-0 z-50 border-b border-white/10 bg-[#08090d]/95 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5">
-
           <a href="#" className="text-2xl font-black tracking-tight">
             JOSHFLIX<span className="text-[#d6aa55]">TECH</span>
           </a>
 
           <nav className="hidden items-center gap-8 text-sm text-gray-300 md:flex">
             <a href="#" className="text-[#e7bc70]">Home</a>
-            <a href="#movies" className="transition hover:text-[#e7bc70]">
-              Movies
-            </a>
-            <a href="#series" className="transition hover:text-[#e7bc70]">
-              TV Shows
-            </a>
-            <a href="#categories" className="transition hover:text-[#e7bc70]">
-              Categories
-            </a>
+            <a href="#movies" className="transition hover:text-[#e7bc70]">Movies</a>
+            <a href="#series" className="transition hover:text-[#e7bc70]">TV Shows</a>
+            <a href="#categories" className="transition hover:text-[#e7bc70]">Categories</a>
           </nav>
 
           <div className="flex items-center gap-3">
-
             <div className="hidden items-center rounded-full border border-white/15 bg-white/5 px-3 py-2 sm:flex">
               <span className="mr-2 text-gray-400">⌕</span>
               <input
@@ -242,21 +237,17 @@ export default function Home() {
             </div>
 
             <button
-              onClick={() =>
-                alert("User registration and login coming soon!")
-              }
+              onClick={() => alert("User registration and login coming soon!")}
               className="rounded-full bg-[#d6aa55] px-5 py-2.5 text-sm font-bold text-black transition hover:bg-[#edc77d]"
             >
               Sign In
             </button>
-
           </div>
         </div>
       </header>
 
       {/* HERO SECTION */}
       <section className="relative min-h-[590px] overflow-hidden">
-
         <div
           className="absolute inset-0 bg-cover bg-center"
           style={{
@@ -269,9 +260,7 @@ export default function Home() {
         <div className="absolute inset-0 bg-gradient-to-t from-[#08090d] via-transparent to-[#08090d]/20" />
 
         <div className="relative mx-auto flex min-h-[590px] max-w-7xl items-center px-5 py-20">
-
           <div className="max-w-2xl">
-
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#d6aa55]/40 bg-black/40 px-4 py-2 text-xs font-bold uppercase tracking-[0.2em] text-[#e7bc70]">
               <span className="h-2 w-2 rounded-full bg-[#d6aa55]" />
               Welcome to Joshflixtech
@@ -295,61 +284,47 @@ export default function Home() {
             </p>
 
             <div className="mt-9 flex flex-wrap gap-4">
-
-              <a
-                href="#movies"
-                className="rounded-full bg-[#d6aa55] px-8 py-4 font-bold text-black transition hover:bg-[#edc77d]"
-              >
+              <a href="#movies" className="rounded-full bg-[#d6aa55] px-8 py-4 font-bold text-black transition hover:bg-[#edc77d]">
                 Explore Movies →
               </a>
 
-              <a
-                href="#series"
-                className="rounded-full border border-white/30 bg-white/5 px-8 py-4 font-semibold transition hover:bg-white/15"
-              >
+              <a href="#series" className="rounded-full border border-white/30 bg-white/5 px-8 py-4 font-semibold transition hover:bg-white/15">
                 Discover Series
               </a>
-
             </div>
 
             <div className="mt-12 flex gap-8 text-sm">
-
               <div>
                 <p className="text-2xl font-black text-[#d6aa55]">01</p>
                 <p className="mt-1 text-gray-400">Movies</p>
               </div>
-
               <div>
                 <p className="text-2xl font-black text-[#d6aa55]">02</p>
                 <p className="mt-1 text-gray-400">TV Shows</p>
               </div>
-
               <div>
                 <p className="text-2xl font-black text-[#d6aa55]">03</p>
                 <p className="mt-1 text-gray-400">Entertainment</p>
               </div>
-
             </div>
           </div>
         </div>
       </section>
 
+      {/* CONTINUE WATCHING */}
+      <ContinueWatching />
+
       {/* CATEGORIES */}
       <section id="categories" className="mx-auto max-w-7xl px-5 py-10">
-
         <div className="flex flex-wrap items-center justify-between gap-5">
-
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#d6aa55]">
               Find your next watch
             </p>
-            <h2 className="mt-2 text-3xl font-black">
-              Explore Categories
-            </h2>
+            <h2 className="mt-2 text-3xl font-black">Explore Categories</h2>
           </div>
 
           <div className="flex flex-wrap gap-2">
-
             {categories.map((item) => (
               <button
                 key={item}
@@ -363,73 +338,48 @@ export default function Home() {
                 {item}
               </button>
             ))}
-
           </div>
         </div>
       </section>
 
       {/* MOVIE CATALOGUE */}
       <section id="movies" className="mx-auto max-w-7xl px-5 py-8">
-
         <div className="mb-7 flex items-end justify-between gap-4">
-
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#d6aa55]">
               Handpicked entertainment
             </p>
-            <h2 className="mt-2 text-3xl font-black">
-              Trending Movies
-            </h2>
+            <h2 className="mt-2 text-3xl font-black">Trending Movies</h2>
           </div>
-
-          <span className="text-sm text-gray-500">
-            {filteredMovies.length} titles
-          </span>
-
+          <span className="text-sm text-gray-500">{filteredMovies.length} titles</span>
         </div>
 
-        {/* Loading */}
         {loading && (
           <div className="py-16 text-center text-gray-400">
             Loading movies from Joshflixtech...
           </div>
         )}
 
-        {/* Error */}
         {!loading && error && (
           <div className="rounded-2xl border border-red-500/20 bg-red-500/5 p-8 text-center text-red-300">
             {error}
-            <button
-              onClick={() => window.location.reload()}
-              className="ml-3 underline"
-            >
+            <button onClick={() => window.location.reload()} className="ml-3 underline">
               Reload
             </button>
           </div>
         )}
 
-        {/* Movie Cards */}
         {!loading && !error && filteredMovies.length > 0 && (
-
           <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-6">
-
             {filteredMovies.map((movie) => (
-
               <button
                 key={movie.id}
                 onClick={() => setSelectedMovie(movie)}
                 className="group text-left"
               >
-
                 <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-white/10 bg-[#171820]">
-
                   {movie.poster_url ? (
-                    <img
-                      src={movie.poster_url}
-                      alt={movie.title}
-                      loading="lazy"
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-110"
-                    />
+                    <img src={movie.poster_url} alt={movie.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-110" />
                   ) : (
                     <div className="flex h-full items-center justify-center p-4 text-center text-gray-500">
                       {movie.title}
@@ -447,58 +397,39 @@ export default function Home() {
                   <span className="absolute bottom-3 left-3 rounded-full bg-[#d6aa55] px-3 py-1 text-xs font-bold text-black opacity-0 transition group-hover:opacity-100">
                     View Details
                   </span>
-
                 </div>
 
-                <h3 className="mt-3 font-bold transition group-hover:text-[#e7bc70]">
-                  {movie.title}
-                </h3>
-
+                <h3 className="mt-3 font-bold transition group-hover:text-[#e7bc70]">{movie.title}</h3>
                 <p className="mt-1 text-xs text-gray-500">
-                  {movie.release_year ?? "Year unavailable"}
-                  {" · "}
-                  {(movie.genre ?? []).join(", ") || "Uncategorised"}
+                  {movie.release_year ?? "Year unavailable"} · {(movie.genre ?? []).join(", ") || "Uncategorised"}
                 </p>
-
               </button>
-
             ))}
-
           </div>
         )}
 
-        {/* Empty catalogue */}
         {!loading && !error && filteredMovies.length === 0 && (
-
           <div className="rounded-2xl border border-white/10 bg-white/5 p-10 text-center text-gray-400">
             {movies.length === 0
               ? "No published movies are available yet."
               : "No movies found. Try another search or category."}
           </div>
-
         )}
-
       </section>
 
       {/* TV SHOWS CATALOGUE */}
       <section id="series" className="mx-auto max-w-7xl px-5 py-12">
-
         <div className="mb-7 flex items-end justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#d6aa55]">
               More to discover
             </p>
-            <h2 className="mt-2 text-3xl font-black">
-              Popular TV Shows
-            </h2>
+            <h2 className="mt-2 text-3xl font-black">Popular TV Shows</h2>
             <p className="mt-2 text-sm text-gray-400">
               Discover unforgettable series from the Joshflixtech catalogue.
             </p>
           </div>
-
-          <span className="text-sm text-gray-500">
-            {filteredTvShows.length} titles
-          </span>
+          <span className="text-sm text-gray-500">{filteredTvShows.length} titles</span>
         </div>
 
         {loading && (
@@ -527,12 +458,7 @@ export default function Home() {
               >
                 <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-white/10 bg-[#171820]">
                   {show.poster_url ? (
-                    <img
-                      src={show.poster_url}
-                      alt={show.title}
-                      loading="lazy"
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-110"
-                    />
+                    <img src={show.poster_url} alt={show.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-110" />
                   ) : (
                     <div className="flex h-full items-center justify-center p-4 text-center text-gray-500">
                       {show.title}
@@ -552,14 +478,9 @@ export default function Home() {
                   </span>
                 </div>
 
-                <h3 className="mt-3 font-bold transition group-hover:text-[#e7bc70]">
-                  {show.title}
-                </h3>
-
+                <h3 className="mt-3 font-bold transition group-hover:text-[#e7bc70]">{show.title}</h3>
                 <p className="mt-1 text-xs text-gray-500">
-                  {show.release_year ?? "Year unavailable"}
-                  {" · "}
-                  {(show.genre ?? []).join(", ") || "Uncategorised"}
+                  {show.release_year ?? "Year unavailable"} · {(show.genre ?? []).join(", ") || "Uncategorised"}
                 </p>
               </button>
             ))}
@@ -577,27 +498,22 @@ export default function Home() {
 
       {/* FOOTER */}
       <footer className="border-t border-white/10 bg-[#050609]">
-
         <div className="mx-auto flex max-w-7xl flex-col justify-between gap-6 px-5 py-10 sm:flex-row sm:items-center">
-
           <div>
             <a href="#" className="text-xl font-black">
               JOSHFLIX<span className="text-[#d6aa55]">TECH</span>
             </a>
-
             <p className="mt-2 text-sm text-gray-500">
               Entertainment. Discovery. Experience.
             </p>
           </div>
-
           <p className="text-sm text-gray-600">
             © {new Date().getFullYear()} Joshflixtech. All rights reserved.
           </p>
-
         </div>
       </footer>
 
-      {/* ENHANCED MOVIE DETAILS */}
+      {/* MOVIE AND TV SHOW DETAILS */}
       {selectedMovie && (
         <div
           className="fixed inset-0 z-[100] overflow-y-auto bg-black/90 p-3 backdrop-blur-sm sm:p-6"
@@ -620,20 +536,13 @@ export default function Home() {
 
             <div className="relative min-h-[230px] overflow-hidden sm:min-h-[340px]">
               {selectedMovie.backdrop_url ? (
-                <img
-                  src={selectedMovie.backdrop_url}
-                  alt=""
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
+                <img src={selectedMovie.backdrop_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
               ) : selectedMovie.poster_url ? (
-                <img
-                  src={selectedMovie.poster_url}
-                  alt=""
-                  className="absolute inset-0 h-full w-full object-cover opacity-35 blur-sm"
-                />
+                <img src={selectedMovie.poster_url} alt="" className="absolute inset-0 h-full w-full object-cover opacity-35 blur-sm" />
               ) : (
                 <div className="absolute inset-0 bg-gradient-to-br from-[#302516] via-[#171820] to-[#08090d]" />
               )}
+
               <div className="absolute inset-0 bg-gradient-to-t from-[#111219] via-[#111219]/55 to-black/20" />
 
               <div className="relative flex min-h-[230px] items-end p-6 sm:min-h-[340px] sm:p-10">
@@ -641,26 +550,18 @@ export default function Home() {
                   <p className="mb-3 text-xs font-bold uppercase tracking-[0.3em] text-[#e7bc70]">
                     Joshflixtech · {selectedMovie.content_type === "tv_show" ? "TV show spotlight" : "Movie spotlight"}
                   </p>
-                  <h2
-                    id="movie-details-title"
-                    className="max-w-3xl text-3xl font-black leading-tight sm:text-5xl"
-                  >
+                  <h2 id="movie-details-title" className="max-w-3xl text-3xl font-black leading-tight sm:text-5xl">
                     {selectedMovie.title}
                   </h2>
                   <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-gray-200">
-                    {selectedMovie.release_year && (
-                      <span>{selectedMovie.release_year}</span>
-                    )}
+                    {selectedMovie.release_year && <span>{selectedMovie.release_year}</span>}
                     {selectedMovie.rating !== null && (
                       <span className="rounded-full border border-[#d6aa55]/40 bg-black/50 px-3 py-1 font-bold text-[#e7bc70]">
                         ★ {selectedMovie.rating.toFixed(1)}
                       </span>
                     )}
                     {(selectedMovie.genre ?? []).map((genre) => (
-                      <span
-                        key={genre}
-                        className="rounded-full border border-white/20 bg-black/40 px-3 py-1"
-                      >
+                      <span key={genre} className="rounded-full border border-white/20 bg-black/40 px-3 py-1">
                         {genre}
                       </span>
                     ))}
@@ -672,11 +573,7 @@ export default function Home() {
             <div className="grid gap-8 p-6 sm:grid-cols-[190px_1fr] sm:p-10">
               <div>
                 {selectedMovie.poster_url ? (
-                  <img
-                    src={selectedMovie.poster_url}
-                    alt={`${selectedMovie.title} poster`}
-                    className="mx-auto w-40 rounded-xl border border-white/10 object-cover shadow-xl sm:w-full"
-                  />
+                  <img src={selectedMovie.poster_url} alt={`${selectedMovie.title} poster`} className="mx-auto w-40 rounded-xl border border-white/10 object-cover shadow-xl sm:w-full" />
                 ) : (
                   <div className="flex aspect-[2/3] items-center justify-center rounded-xl border border-white/10 bg-white/5 p-4 text-center text-gray-500">
                     Poster unavailable
@@ -689,37 +586,23 @@ export default function Home() {
                   {selectedMovie.content_type === "tv_show" ? "About this TV show" : "About this movie"}
                 </p>
                 <p className="mt-4 whitespace-pre-line text-sm leading-7 text-gray-300 sm:text-base">
-                  {selectedMovie.description ||
-                    "A description for this movie has not been added yet. Check back soon for more information."}
+                  {selectedMovie.description || "A description for this movie has not been added yet. Check back soon for more information."}
                 </p>
 
                 <div className="mt-7 grid gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5 sm:grid-cols-2">
                   <div>
-                    <p className="text-xs uppercase tracking-wider text-gray-500">
-                      Release year
-                    </p>
-                    <p className="mt-1 font-semibold text-white">
-                      {selectedMovie.release_year ?? "Not available"}
-                    </p>
+                    <p className="text-xs uppercase tracking-wider text-gray-500">Release year</p>
+                    <p className="mt-1 font-semibold text-white">{selectedMovie.release_year ?? "Not available"}</p>
                   </div>
                   <div>
-                    <p className="text-xs uppercase tracking-wider text-gray-500">
-                      Rating
-                    </p>
+                    <p className="text-xs uppercase tracking-wider text-gray-500">Rating</p>
                     <p className="mt-1 font-semibold text-[#e7bc70]">
-                      {selectedMovie.rating !== null
-                        ? `★ ${selectedMovie.rating.toFixed(1)}`
-                        : "Not rated"}
+                      {selectedMovie.rating !== null ? `★ ${selectedMovie.rating.toFixed(1)}` : "Not rated"}
                     </p>
                   </div>
                   <div className="sm:col-span-2">
-                    <p className="text-xs uppercase tracking-wider text-gray-500">
-                      Genres
-                    </p>
-                    <p className="mt-1 font-semibold text-white">
-                      {(selectedMovie.genre ?? []).join(", ") ||
-                        "Not available"}
-                    </p>
+                    <p className="text-xs uppercase tracking-wider text-gray-500">Genres</p>
+                    <p className="mt-1 font-semibold text-white">{(selectedMovie.genre ?? []).join(", ") || "Not available"}</p>
                   </div>
                 </div>
 
@@ -732,7 +615,12 @@ export default function Home() {
                     </div>
 
                     {seasonsLoading && <p className="py-5 text-sm text-gray-400">Loading seasons...</p>}
-                    {seriesError && <p className="rounded-xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-300">{seriesError}</p>}
+
+                    {seriesError && (
+                      <p className="rounded-xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-300">
+                        {seriesError}
+                      </p>
+                    )}
 
                     {!seasonsLoading && !seriesError && seasons.length === 0 && (
                       <div className="rounded-xl border border-white/10 bg-white/[0.03] p-5 text-sm text-gray-400">
@@ -752,8 +640,14 @@ export default function Home() {
                                 : "border-white/15 bg-white/5 text-white hover:border-[#d6aa55]"
                             }`}
                           >
-                            <span className="block text-sm font-bold">{season.title || `Season ${season.season_number}`}</span>
-                            {season.release_year && <span className={`mt-1 block text-xs ${selectedSeason?.id === season.id ? "text-black/70" : "text-gray-400"}`}>{season.release_year}</span>}
+                            <span className="block text-sm font-bold">
+                              {season.title || `Season ${season.season_number}`}
+                            </span>
+                            {season.release_year && (
+                              <span className={`mt-1 block text-xs ${selectedSeason?.id === season.id ? "text-black/70" : "text-gray-400"}`}>
+                                {season.release_year}
+                              </span>
+                            )}
                           </button>
                         ))}
                       </div>
@@ -762,9 +656,14 @@ export default function Home() {
                     {selectedSeason && (
                       <div className="mt-7">
                         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                          <h4 className="text-xl font-bold">{selectedSeason.title || `Season ${selectedSeason.season_number}`}</h4>
+                          <h4 className="text-xl font-bold">
+                            {selectedSeason.title || `Season ${selectedSeason.season_number}`}
+                          </h4>
                           <button
-                            onClick={() => { setSelectedSeason(null); setSelectedEpisode(null); }}
+                            onClick={() => {
+                              setSelectedSeason(null);
+                              setSelectedEpisode(null);
+                            }}
                             className="text-sm text-[#e7bc70] hover:underline"
                           >
                             Clear season
@@ -772,8 +671,11 @@ export default function Home() {
                         </div>
 
                         {episodesLoading && <p className="py-5 text-sm text-gray-400">Loading episodes...</p>}
+
                         {!episodesLoading && episodes.length === 0 && !seriesError && (
-                          <p className="rounded-xl border border-white/10 bg-white/[0.03] p-5 text-sm text-gray-400">No published episodes are available in this season yet.</p>
+                          <p className="rounded-xl border border-white/10 bg-white/[0.03] p-5 text-sm text-gray-400">
+                            No published episodes are available in this season yet.
+                          </p>
                         )}
 
                         <div className="space-y-3">
@@ -781,17 +683,30 @@ export default function Home() {
                             <button
                               key={episode.id}
                               onClick={() => setSelectedEpisode(episode)}
-                              className={`flex w-full items-center gap-4 rounded-xl border p-3 text-left transition ${selectedEpisode?.id === episode.id ? "border-[#d6aa55] bg-[#d6aa55]/10" : "border-white/10 bg-white/[0.03] hover:border-[#d6aa55]/60"}`}
+                              className={`flex w-full items-center gap-4 rounded-xl border p-3 text-left transition ${
+                                selectedEpisode?.id === episode.id
+                                  ? "border-[#d6aa55] bg-[#d6aa55]/10"
+                                  : "border-white/10 bg-white/[0.03] hover:border-[#d6aa55]/60"
+                              }`}
                             >
                               {episode.still_url ? (
                                 <img src={episode.still_url} alt="" className="h-16 w-24 rounded-lg object-cover" />
                               ) : (
-                                <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-lg bg-white/10 text-xl text-[#d6aa55]">▶</div>
+                                <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-lg bg-white/10 text-xl text-[#d6aa55]">
+                                  ▶
+                                </div>
                               )}
+
                               <span className="min-w-0 flex-1">
-                                <span className="block text-xs font-bold uppercase tracking-wider text-[#d6aa55]">Episode {episode.episode_number}</span>
+                                <span className="block text-xs font-bold uppercase tracking-wider text-[#d6aa55]">
+                                  Episode {episode.episode_number}
+                                </span>
                                 <span className="mt-1 block font-semibold text-white">{episode.title}</span>
-                                {episode.duration_minutes && <span className="mt-1 block text-xs text-gray-500">{episode.duration_minutes} minutes</span>}
+                                {episode.duration_minutes && (
+                                  <span className="mt-1 block text-xs text-gray-500">
+                                    {episode.duration_minutes} minutes
+                                  </span>
+                                )}
                               </span>
                               <span className="text-lg text-gray-500">›</span>
                             </button>
@@ -800,18 +715,46 @@ export default function Home() {
 
                         {selectedEpisode && (
                           <div className="mt-5 rounded-2xl border border-[#d6aa55]/30 bg-[#d6aa55]/5 p-5">
-                            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#d6aa55]">Episode details</p>
+                            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#d6aa55]">
+                              Episode details
+                            </p>
                             <h5 className="mt-2 text-xl font-black">{selectedEpisode.title}</h5>
-                            <p className="mt-2 text-sm leading-6 text-gray-300">{selectedEpisode.description || "Episode description coming soon."}</p>
+                            <p className="mt-2 text-sm leading-6 text-gray-300">
+                              {selectedEpisode.description || "Episode description coming soon."}
+                            </p>
+
                             <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-gray-400">
                               <span>Episode {selectedEpisode.episode_number}</span>
-                              {selectedEpisode.duration_minutes && <span>· {selectedEpisode.duration_minutes} minutes</span>}
+                              {selectedEpisode.duration_minutes && (
+                                <span>· {selectedEpisode.duration_minutes} minutes</span>
+                              )}
                             </div>
-                            {selectedEpisode.trailer_url ? (
-                              <a href={selectedEpisode.trailer_url} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex rounded-full bg-[#d6aa55] px-5 py-3 text-sm font-bold text-black transition hover:bg-[#edc77d]">Watch episode trailer ↗</a>
-                            ) : (
-                              <p className="mt-5 text-sm text-gray-500">Licensed episode playback coming soon.</p>
-                            )}
+
+                            <div className="mt-5 flex flex-wrap gap-3">
+                              {selectedEpisode.video_url || selectedEpisode.video_path ? (
+                                <a
+                                  href={`/watch/${selectedEpisode.id}`}
+                                  className="inline-flex rounded-full bg-[#d6aa55] px-6 py-3 text-sm font-bold text-black transition hover:bg-[#edc77d]"
+                                >
+                                  ▶ Watch Full Episode
+                                </a>
+                              ) : (
+                                <span className="rounded-full border border-white/15 px-5 py-3 text-sm text-gray-500">
+                                  Full episode video coming soon
+                                </span>
+                              )}
+
+                              {selectedEpisode.trailer_url && (
+                                <a
+                                  href={selectedEpisode.trailer_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex rounded-full border border-[#d6aa55]/50 px-5 py-3 text-sm font-bold text-[#d6aa55] transition hover:bg-[#d6aa55]/10"
+                                >
+                                  Watch episode trailer ↗
+                                </a>
+                              )}
+                            </div>
                           </div>
                         )}
                       </div>
@@ -844,15 +787,13 @@ export default function Home() {
                 </div>
 
                 <p className="mt-5 text-xs leading-5 text-gray-500">
-                  Streaming and download options will be added when licensed
-                  playback content is available.
+                  Streaming and download options will be added when licensed playback content is available.
                 </p>
               </div>
             </div>
           </div>
         </div>
       )}
-
     </main>
   );
 }
