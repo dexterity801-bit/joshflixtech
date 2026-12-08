@@ -183,7 +183,9 @@ export default function Home() {
 
   const filteredMovies = useMemo(() => {
     return movies.filter((movie) => {
-      const matchesSearch = movie.title.toLowerCase().includes(search.toLowerCase());
+      const matchesSearch = movie.title
+        .toLowerCase()
+        .includes(search.toLowerCase());
 
       const matchesCategory =
         category === "All" ||
@@ -197,7 +199,9 @@ export default function Home() {
 
   const filteredTvShows = useMemo(() => {
     return tvShows.filter((show) => {
-      const matchesSearch = show.title.toLowerCase().includes(search.toLowerCase());
+      const matchesSearch = show.title
+        .toLowerCase()
+        .includes(search.toLowerCase());
 
       const matchesCategory =
         category === "All" ||
@@ -370,39 +374,66 @@ export default function Home() {
         )}
 
         {!loading && !error && filteredMovies.length > 0 && (
-          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-5 xl:grid-cols-6">
             {filteredMovies.map((movie) => (
               <button
                 key={movie.id}
                 onClick={() => setSelectedMovie(movie)}
-                className="group text-left"
+                className="group w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d6aa55] focus-visible:ring-offset-4 focus-visible:ring-offset-[#08090d]"
               >
-                <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-white/10 bg-[#171820]">
+                <div className="relative aspect-[2/3] overflow-hidden rounded-2xl border border-white/10 bg-[#171820] shadow-lg transition-all duration-500 group-hover:-translate-y-1.5 group-hover:border-[#d6aa55]/70 group-hover:shadow-[0_18px_45px_rgba(214,170,85,0.18)]">
                   {movie.poster_url ? (
-                    <img src={movie.poster_url} alt={movie.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-110" />
+                    <img
+                      src={movie.poster_url}
+                      alt={movie.title}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-110"
+                    />
                   ) : (
-                    <div className="flex h-full items-center justify-center p-4 text-center text-gray-500">
+                    <div className="flex h-full items-center justify-center bg-gradient-to-br from-[#302516] via-[#171820] to-[#08090d] p-4 text-center font-bold text-gray-400">
                       {movie.title}
                     </div>
                   )}
 
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/10 to-black/20 opacity-75 transition-opacity duration-500 group-hover:opacity-95" />
+
+                  <div className="absolute left-3 top-3 rounded-full border border-[#d6aa55]/40 bg-black/65 px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.18em] text-[#e7bc70] backdrop-blur-md">
+                    Movie
+                  </div>
 
                   {movie.rating !== null && (
-                    <span className="absolute right-3 top-3 rounded-full bg-black/70 px-2 py-1 text-xs font-bold text-[#e7bc70]">
-                      ★ {movie.rating.toFixed(1)}
+                    <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-[#e7bc70]/30 bg-black/75 px-2.5 py-1.5 text-xs font-bold text-[#e7bc70] backdrop-blur-md">
+                      <span>★</span>
+                      {movie.rating.toFixed(1)}
                     </span>
                   )}
 
-                  <span className="absolute bottom-3 left-3 rounded-full bg-[#d6aa55] px-3 py-1 text-xs font-bold text-black opacity-0 transition group-hover:opacity-100">
-                    View Details
-                  </span>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <span className="flex h-12 w-12 translate-y-3 items-center justify-center rounded-full border border-white/40 bg-[#d6aa55] text-black opacity-0 shadow-[0_0_30px_rgba(214,170,85,0.35)] transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
+                      <svg viewBox="0 0 24 24" fill="currentColor" className="ml-1 h-5 w-5">
+                        <path d="M8 5v14l11-7z" />
+                      </svg>
+                    </span>
+                  </div>
+
+                  <div className="absolute bottom-0 left-0 right-0 p-3 transition-transform duration-300 group-hover:translate-y-[-3px] sm:p-4">
+                    <span className="inline-flex rounded-md bg-[#d6aa55] px-2 py-1 text-[9px] font-black uppercase tracking-wider text-black">
+                      View Details
+                    </span>
+                  </div>
+
+                  <div className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/10 transition-all duration-300 group-hover:ring-[#d6aa55]/40" />
                 </div>
 
-                <h3 className="mt-3 font-bold transition group-hover:text-[#e7bc70]">{movie.title}</h3>
-                <p className="mt-1 text-xs text-gray-500">
-                  {movie.release_year ?? "Year unavailable"} · {(movie.genre ?? []).join(", ") || "Uncategorised"}
-                </p>
+                <div className="px-0.5 pt-3">
+                  <h3 className="line-clamp-1 text-sm font-bold text-white transition-colors duration-300 group-hover:text-[#e7bc70] sm:text-base">
+                    {movie.title}
+                  </h3>
+
+                  <p className="mt-1.5 line-clamp-1 text-[11px] text-gray-500 sm:text-xs">
+                    {movie.release_year ?? "Year unavailable"} · {(movie.genre ?? []).join(", ") || "Uncategorised"}
+                  </p>
+                </div>
               </button>
             ))}
           </div>
@@ -445,7 +476,7 @@ export default function Home() {
         )}
 
         {!loading && !error && filteredTvShows.length > 0 && (
-          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-5 xl:grid-cols-6">
             {filteredTvShows.map((show) => (
               <button
                 key={show.id}
@@ -454,34 +485,61 @@ export default function Home() {
                   setSelectedSeason(null);
                   setSelectedEpisode(null);
                 }}
-                className="group text-left"
+                className="group w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d6aa55] focus-visible:ring-offset-4 focus-visible:ring-offset-[#08090d]"
               >
-                <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-white/10 bg-[#171820]">
+                <div className="relative aspect-[2/3] overflow-hidden rounded-2xl border border-white/10 bg-[#171820] shadow-lg transition-all duration-500 group-hover:-translate-y-1.5 group-hover:border-[#d6aa55]/70 group-hover:shadow-[0_18px_45px_rgba(214,170,85,0.18)]">
                   {show.poster_url ? (
-                    <img src={show.poster_url} alt={show.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-110" />
+                    <img
+                      src={show.poster_url}
+                      alt={show.title}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-110"
+                    />
                   ) : (
-                    <div className="flex h-full items-center justify-center p-4 text-center text-gray-500">
+                    <div className="flex h-full items-center justify-center bg-gradient-to-br from-[#302516] via-[#171820] to-[#08090d] p-4 text-center font-bold text-gray-400">
                       {show.title}
                     </div>
                   )}
 
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/10 to-black/20 opacity-75 transition-opacity duration-500 group-hover:opacity-95" />
+
+                  <div className="absolute left-3 top-3 rounded-full border border-[#d6aa55]/40 bg-black/65 px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.18em] text-[#e7bc70] backdrop-blur-md">
+                    TV SERIES
+                  </div>
 
                   {show.rating !== null && (
-                    <span className="absolute right-3 top-3 rounded-full bg-black/70 px-2 py-1 text-xs font-bold text-[#e7bc70]">
-                      ★ {show.rating.toFixed(1)}
+                    <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-[#e7bc70]/30 bg-black/75 px-2.5 py-1.5 text-xs font-bold text-[#e7bc70] backdrop-blur-md">
+                      <span>★</span>
+                      {show.rating.toFixed(1)}
                     </span>
                   )}
 
-                  <span className="absolute bottom-3 left-3 rounded-full bg-[#d6aa55] px-3 py-1 text-xs font-bold text-black opacity-0 transition group-hover:opacity-100">
-                    View Details
-                  </span>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <span className="flex h-12 w-12 translate-y-3 items-center justify-center rounded-full border border-white/40 bg-[#d6aa55] text-black opacity-0 shadow-[0_0_30px_rgba(214,170,85,0.35)] transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
+                      <svg viewBox="0 0 24 24" fill="currentColor" className="ml-1 h-5 w-5">
+                        <path d="M8 5v14l11-7z" />
+                      </svg>
+                    </span>
+                  </div>
+
+                  <div className="absolute bottom-0 left-0 right-0 p-3 transition-transform duration-300 group-hover:translate-y-[-3px] sm:p-4">
+                    <span className="inline-flex rounded-md bg-[#d6aa55] px-2 py-1 text-[9px] font-black uppercase tracking-wider text-black">
+                      View Details
+                    </span>
+                  </div>
+
+                  <div className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/10 transition-all duration-300 group-hover:ring-[#d6aa55]/40" />
                 </div>
 
-                <h3 className="mt-3 font-bold transition group-hover:text-[#e7bc70]">{show.title}</h3>
-                <p className="mt-1 text-xs text-gray-500">
-                  {show.release_year ?? "Year unavailable"} · {(show.genre ?? []).join(", ") || "Uncategorised"}
-                </p>
+                <div className="px-0.5 pt-3">
+                  <h3 className="line-clamp-1 text-sm font-bold text-white transition-colors duration-300 group-hover:text-[#e7bc70] sm:text-base">
+                    {show.title}
+                  </h3>
+
+                  <p className="mt-1.5 line-clamp-1 text-[11px] text-gray-500 sm:text-xs">
+                    {show.release_year ?? "Year unavailable"} · {(show.genre ?? []).join(", ") || "Uncategorised"}
+                  </p>
+                </div>
               </button>
             ))}
           </div>
