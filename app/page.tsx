@@ -316,6 +316,9 @@ export default function Home() {
       const matchesSearch = movie.title
         .toLowerCase()
         .includes(search.toLowerCase());
+      const matchesSearch = movie.title
+        .toLowerCase()
+        .includes(search.toLowerCase());
 
       const matchesCategory =
         category === "All" ||
@@ -892,9 +895,40 @@ export default function Home() {
         )}
 
         {!loading && !error && filteredMovies.length > 0 && (
-          <div className="flex gap-5 overflow-x-auto pb-8 pt-2">
-            {filteredMovies.map((movie, index) => (
-              <MovieCard key={movie.id} item={movie} index={index} />
+          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-6">
+            {filteredMovies.map((movie) => (
+              <button
+                key={movie.id}
+                onClick={() => setSelectedMovie(movie)}
+                className="group text-left"
+              >
+                <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-white/10 bg-[#171820]">
+                  {movie.poster_url ? (
+                    <img src={movie.poster_url} alt={movie.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-110" />
+                  ) : (
+                    <div className="flex h-full items-center justify-center p-4 text-center text-gray-500">
+                      {movie.title}
+                    </div>
+                  )}
+
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
+
+                  {movie.rating !== null && (
+                    <span className="absolute right-3 top-3 rounded-full bg-black/70 px-2 py-1 text-xs font-bold text-[#e7bc70]">
+                      ★ {movie.rating.toFixed(1)}
+                    </span>
+                  )}
+
+                  <span className="absolute bottom-3 left-3 rounded-full bg-[#d6aa55] px-3 py-1 text-xs font-bold text-black opacity-0 transition group-hover:opacity-100">
+                    View Details
+                  </span>
+                </div>
+
+                <h3 className="mt-3 font-bold transition group-hover:text-[#e7bc70]">{movie.title}</h3>
+                <p className="mt-1 text-xs text-gray-500">
+                  {movie.release_year ?? "Year unavailable"} · {(movie.genre ?? []).join(", ") || "Uncategorised"}
+                </p>
+              </button>
             ))}
           </div>
         )}
@@ -939,9 +973,44 @@ export default function Home() {
         )}
 
         {!loading && !error && filteredTvShows.length > 0 && (
-          <div className="flex gap-5 overflow-x-auto pb-8 pt-2">
-            {filteredTvShows.map((show, index) => (
-              <MovieCard key={show.id} item={show} index={index} />
+          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-6">
+            {filteredTvShows.map((show) => (
+              <button
+                key={show.id}
+                onClick={() => {
+                  setSelectedMovie(show);
+                  setSelectedSeason(null);
+                  setSelectedEpisode(null);
+                }}
+                className="group text-left"
+              >
+                <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-white/10 bg-[#171820]">
+                  {show.poster_url ? (
+                    <img src={show.poster_url} alt={show.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-110" />
+                  ) : (
+                    <div className="flex h-full items-center justify-center p-4 text-center text-gray-500">
+                      {show.title}
+                    </div>
+                  )}
+
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
+
+                  {show.rating !== null && (
+                    <span className="absolute right-3 top-3 rounded-full bg-black/70 px-2 py-1 text-xs font-bold text-[#e7bc70]">
+                      ★ {show.rating.toFixed(1)}
+                    </span>
+                  )}
+
+                  <span className="absolute bottom-3 left-3 rounded-full bg-[#d6aa55] px-3 py-1 text-xs font-bold text-black opacity-0 transition group-hover:opacity-100">
+                    View Details
+                  </span>
+                </div>
+
+                <h3 className="mt-3 font-bold transition group-hover:text-[#e7bc70]">{show.title}</h3>
+                <p className="mt-1 text-xs text-gray-500">
+                  {show.release_year ?? "Year unavailable"} · {(show.genre ?? []).join(", ") || "Uncategorised"}
+                </p>
+              </button>
             ))}
           </div>
         )}
