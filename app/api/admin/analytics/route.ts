@@ -2,8 +2,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
-
-
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -18,6 +16,7 @@ type ActivityUser = {
 
 export async function GET(request: NextRequest) {
   try {
+    // Authenticate the requesting user.
     const authorization = request.headers.get("authorization");
 
     if (!authorization?.startsWith("Bearer ")) {
@@ -43,8 +42,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // Create the privileged client only on the server.
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
 
+    // Verify administrator permissions.
     const { data: adminRole, error: roleError } = await adminClient
       .from("user_roles")
       .select("role")
@@ -61,7 +62,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Load all registered Auth users.
+    // Load all registered authentication users.
     const allUsers: Array<{
       id: string;
       email?: string;
@@ -87,6 +88,7 @@ export async function GET(request: NextRequest) {
       page++;
     }
 
+    // Calculate user statistics.
     const now = Date.now();
     const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
     const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
@@ -95,6 +97,7 @@ export async function GET(request: NextRequest) {
 
     const suspendedUsers = allUsers.filter((user) => {
       if (!user.banned_until) return false;
+
       return new Date(user.banned_until).getTime() > now;
     }).length;
 
@@ -132,7 +135,7 @@ export async function GET(request: NextRequest) {
 
     if (reviewsCountError) throw reviewsCountError;
 
-    // Retrieve user activity in pages for the leaderboard.
+    // Build activity statistics for the leaderboard.
     const activityMap = new Map<
       string,
       { watchCount: number; reviewCount: number }
@@ -162,6 +165,7 @@ export async function GET(request: NextRequest) {
           };
 
           current[activityType]++;
+
           activityMap.set(row.user_id, current);
         }
 
@@ -174,6 +178,7 @@ export async function GET(request: NextRequest) {
     await loadActivity("watch_progress", "watchCount");
     await loadActivity("reviews", "reviewCount");
 
+    // Match activity records to user email addresses.
     const emailMap = new Map(
       allUsers.map((user) => [
         user.id,
@@ -181,6 +186,7 @@ export async function GET(request: NextRequest) {
       ])
     );
 
+    // Return the ten most active users.
     const mostActiveUsers: ActivityUser[] = Array.from(
       activityMap.entries()
     )
@@ -206,10 +212,23 @@ export async function GET(request: NextRequest) {
       mostActiveUsers,
     });
   } catch (error) {
+    // Allow Next.js prerender interruption signals to propagate.
+    if (
+      error &&
+      typeof error === "object" &&
+      "digest" in error &&
+      error.digest === "NEXT_PRERENDER_INTERRUPTED"
+    ) {
+      throw error;
+    }
+
     console.error("ADMIN ANALYTICS API ERROR:", error);
 
     return NextResponse.json(
-      { error: "Unable to load analytics. Check the server terminal for details." },
+      {
+        error:
+          "Unable to load analytics. Check the server terminal for details.",
+      },
       { status: 500 }
     );
   }

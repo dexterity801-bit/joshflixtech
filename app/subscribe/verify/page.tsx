@@ -1,17 +1,14 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
-type VerificationStatus =
-  | "checking"
-  | "success"
-  | "failed";
+type VerificationStatus = "checking" | "success" | "failed";
 
-export default function VerifyPaymentPage() {
+function VerifyPaymentContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -56,17 +53,14 @@ export default function VerifyPaymentPage() {
           return;
         }
 
-        const response = await fetch(
-          "/api/payments/verify",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${session.access_token}`,
-            },
-            body: JSON.stringify({ reference }),
-          }
-        );
+        const response = await fetch("/api/payments/verify", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ reference }),
+        });
 
         const result = await response.json();
 
@@ -182,5 +176,24 @@ export default function VerifyPaymentPage() {
         )}
       </div>
     </main>
+  );
+}
+
+export default function VerifyPaymentPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="min-h-screen bg-[#08090d] flex items-center justify-center px-5 text-white">
+          <div className="text-center">
+            <div className="mx-auto mb-5 h-12 w-12 animate-spin rounded-full border-4 border-white/10 border-t-[#d6aa55]" />
+            <p className="text-sm text-gray-400">
+              Loading payment verification...
+            </p>
+          </div>
+        </main>
+      }
+    >
+      <VerifyPaymentContent />
+    </Suspense>
   );
 }

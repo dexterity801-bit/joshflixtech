@@ -1172,7 +1172,7 @@ export default function Home() {
           </div>
 
           <div className="mt-12 flex flex-col justify-between gap-4 border-t border-white/[0.07] pt-6 text-[10px] text-[#696970] sm:flex-row sm:items-center">
-            <p>© {new Date().getFullYear()} Joshflixtech. All rights reserved.</p>
+            <p>© 2026 Joshflixtech. All rights reserved.</p>
             <p className="uppercase tracking-[0.2em]">
               Entertainment. Discovery. Experience.
             </p>
