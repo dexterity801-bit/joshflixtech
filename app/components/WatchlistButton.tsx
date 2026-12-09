@@ -1,0 +1,183 @@
+
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
+
+type WatchlistButtonProps = {
+  itemId: string;
+};
+
+export default function WatchlistButton({
+  itemId,
+}: WatchlistButtonProps) {
+  const router = useRouter();
+
+  const [userId, setUserId] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+
+  // FOLLOW THE SAME AUTHENTICATION SESSION AS THE HOMEPAGE
+  useEffect(() => {
+    let active = true;
+
+    async function checkLogin() {
+      const { data, error: authError } =
+        await supabase.auth.getUser();
+
+      if (!active) return;
+
+      if (authError || !data.user) {
+        setUserId(null);
+        return;
+      }
+
+      setUserId(data.user.id);
+    }
+
+    void checkLogin();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+
+      setUserId(session?.user?.id ?? null);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  // CHECK WHETHER THIS TITLE IS ALREADY SAVED
+  useEffect(() => {
+    let active = true;
+
+    async function checkWatchlist() {
+      if (!userId) {
+        setSaved(false);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setError("");
+
+      try {
+        const { data, error: queryError } = await supabase
+          .from("watchlist")
+          .select("id")
+          .eq("user_id", userId)
+          .eq("catalogue_id", itemId)
+          .maybeSingle();
+
+        if (!active) return;
+
+        if (queryError) {
+          setError(queryError.message);
+        } else {
+          setSaved(Boolean(data));
+        }
+      } catch {
+        if (active) {
+          setError("Unable to check your watchlist.");
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void checkWatchlist();
+
+    return () => {
+      active = false;
+    };
+  }, [userId, itemId]);
+
+  async function toggleWatchlist() {
+    if (working) return;
+
+    // ONLY REDIRECT WHEN THERE IS NO AUTHENTICATED SESSION
+    if (!userId) {
+      router.push("/login");
+      return;
+    }
+
+    setWorking(true);
+    setError("");
+
+    try {
+      if (saved) {
+        const { error: deleteError } = await supabase
+          .from("watchlist")
+          .delete()
+          .eq("user_id", userId)
+          .eq("catalogue_id", itemId);
+
+        if (deleteError) throw deleteError;
+
+        setSaved(false);
+      } else {
+        const { error: insertError } = await supabase
+          .from("watchlist")
+          .insert({
+            user_id: userId,
+            catalogue_id: itemId,
+          });
+
+        if (insertError) throw insertError;
+
+        setSaved(true);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to update your watchlist."
+      );
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  return (
+    <div className="relative z-20 mt-2">
+      <button
+        type="button"
+        onClick={toggleWatchlist}
+        disabled={working}
+        aria-label={saved ? "Remove from My List" : "Add to My List"}
+        className={`relative z-20 w-full cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold transition disabled:cursor-wait disabled:opacity-60 ${
+          saved
+            ? "border-[#d6aa55] bg-[#d6aa55]/15 text-[#e7bc70]"
+            : "border-white/15 bg-white/[0.04] text-gray-300 hover:border-[#d6aa55] hover:text-[#e7bc70]"
+        }`}
+      >
+        {working
+          ? "Please wait..."
+          : saved
+            ? "✓ Added to My List"
+            : "+ Add to My List"}
+      </button>
+
+      {loading && (
+        <p className="mt-1 text-center text-[10px] text-gray-500">
+          Checking your list...
+        </p>
+      )}
+
+      {error && (
+        <p className="mt-1 text-xs text-red-400">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

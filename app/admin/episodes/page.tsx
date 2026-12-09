@@ -83,6 +83,44 @@ export default function ManageEpisodesPage() {
   const [videoError, setVideoError] = useState("");
   const [selectedVideoPath, setSelectedVideoPath] = useState("");
 
+  // Record administrator actions in the Activity Logs.
+  async function recordAdminActivity(
+    action: string,
+    description: string,
+    targetId: string
+  ) {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+
+      if (!token) {
+        console.error("Activity log skipped: no admin session found.");
+        return;
+      }
+
+      const response = await fetch("/api/admin/activity-logs", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action,
+          target_type: "episode",
+          target_id: targetId,
+          description,
+        }),
+      });
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        console.error("Could not record activity:", result);
+      }
+    } catch (error) {
+      console.error("Activity logging error:", error);
+    }
+  }
+
   const loadImages = useCallback(async () => {
     setImageLoading(true);
     setImageError("");
@@ -97,9 +135,7 @@ export default function ManageEpisodesPage() {
           sortBy: { column: "name", order: "asc" },
         });
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       for (const item of data || []) {
         const path = folder ? `${folder}/${item.name}` : item.name;
@@ -131,6 +167,7 @@ export default function ManageEpisodesPage() {
     try {
       await scanFolder("");
       setImageFiles(collected);
+
       if (collected.length === 0) {
         setImageError("No images were found in your image library.");
       }
@@ -181,12 +218,17 @@ export default function ManageEpisodesPage() {
     try {
       await scanFolder("");
       setVideoFiles(collected);
+
       if (collected.length === 0) {
-        setVideoError("No videos found. Upload a video to the private video library first.");
+        setVideoError(
+          "No videos found. Upload a video to the private video library first."
+        );
       }
     } catch (error) {
       setVideoError(
-        error instanceof Error ? error.message : "Could not load private videos."
+        error instanceof Error
+          ? error.message
+          : "Could not load private videos."
       );
     } finally {
       setVideoLoading(false);
@@ -345,6 +387,7 @@ export default function ManageEpisodesPage() {
       video_url: episode.video_url || "",
       status: episode.status || "published",
     });
+
     setSelectedVideoPath(episode.video_path || "");
 
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -373,6 +416,9 @@ export default function ManageEpisodesPage() {
     setSaving(true);
     setMessage("");
 
+    const wasEditing = Boolean(editingId);
+    const currentEditingId = editingId;
+
     const episodeData = {
       season_id: selectedSeason,
       episode_number: episodeNumber,
@@ -386,21 +432,68 @@ export default function ManageEpisodesPage() {
       status: form.status,
     };
 
-    const result = editingId
-      ? await supabase
-          .from("episodes")
-          .update(episodeData)
-          .eq("id", editingId)
-      : await supabase.from("episodes").insert(episodeData);
+    let targetId: string;
 
-    if (result.error) {
-      setMessage("Error saving episode: " + result.error.message);
-      setSaving(false);
-      return;
+    if (wasEditing) {
+      if (!currentEditingId) {
+        setMessage("Could not identify the episode being edited.");
+        setSaving(false);
+        return;
+      }
+
+      const { error } = await supabase
+        .from("episodes")
+        .update(episodeData)
+        .eq("id", currentEditingId);
+
+      if (error) {
+        setMessage("Error saving episode: " + error.message);
+        setSaving(false);
+        return;
+      }
+
+      targetId = currentEditingId;
+    } else {
+      const { data, error } = await supabase
+        .from("episodes")
+        .insert(episodeData)
+        .select("id")
+        .single();
+
+      if (error) {
+        setMessage("Error saving episode: " + error.message);
+        setSaving(false);
+        return;
+      }
+
+      if (!data?.id) {
+        setMessage("Episode was saved, but its ID could not be retrieved.");
+        setSaving(false);
+        return;
+      }
+
+      targetId = data.id;
     }
 
+    const showTitle =
+      shows.find((show) => show.id === selectedShow)?.title || "Unknown show";
+
+    const seasonTitle =
+      seasons.find((season) => season.id === selectedSeason)?.title ||
+      "Unknown season";
+
+    const description =
+      `${wasEditing ? "Updated" : "Created"} episode ${episodeNumber}: ` +
+      `${episodeData.title} in ${showTitle} — ${seasonTitle}`;
+
+    await recordAdminActivity(
+      wasEditing ? "update_episode" : "create_episode",
+      description,
+      targetId
+    );
+
     setMessage(
-      editingId
+      wasEditing
         ? "Episode updated successfully."
         : "Episode added successfully."
     );
@@ -411,8 +504,15 @@ export default function ManageEpisodesPage() {
   }
 
   async function deleteEpisode(id: string) {
+    const episode = episodes.find((item) => item.id === id);
+
+    if (!episode) {
+      setMessage("Could not find this episode.");
+      return;
+    }
+
     const confirmed = window.confirm(
-      "Are you sure you want to delete this episode?"
+      `Are you sure you want to delete episode ${episode.episode_number}: ${episode.title}?`
     );
 
     if (!confirmed) return;
@@ -426,6 +526,19 @@ export default function ManageEpisodesPage() {
       setMessage("Could not delete episode: " + error.message);
       return;
     }
+
+    const showTitle =
+      shows.find((show) => show.id === selectedShow)?.title || "Unknown show";
+
+    const seasonTitle =
+      seasons.find((season) => season.id === selectedSeason)?.title ||
+      "Unknown season";
+
+    await recordAdminActivity(
+      "delete_episode",
+      `Deleted episode ${episode.episode_number}: ${episode.title} from ${showTitle} — ${seasonTitle}`,
+      id
+    );
 
     if (editingId === id) resetForm();
 
@@ -479,6 +592,14 @@ export default function ManageEpisodesPage() {
             >
               Manage Seasons
             </Link>
+
+            <Link
+              href="/admin/activity-logs"
+              className="rounded-lg border border-[#e7bc70]/40 px-5 py-3 text-sm text-[#e7bc70] hover:bg-[#e7bc70]/10"
+            >
+              Activity Logs
+            </Link>
+
             <Link
               href="/admin"
               className="rounded-lg border border-white/20 px-5 py-3 text-sm hover:bg-white/10"
@@ -503,6 +624,7 @@ export default function ManageEpisodesPage() {
             <label className="mb-2 block text-sm text-gray-300">
               Select TV Show
             </label>
+
             <select
               value={selectedShow}
               onChange={(event) => {
@@ -524,6 +646,7 @@ export default function ManageEpisodesPage() {
             <label className="mb-2 block text-sm text-gray-300">
               Select Season
             </label>
+
             <select
               value={selectedSeason}
               onChange={(event) => {
@@ -687,6 +810,7 @@ export default function ManageEpisodesPage() {
               <h3 className="mb-3 font-semibold text-[#e7bc70]">
                 Private Full Episode Video
               </h3>
+
               <p className="mb-3 text-sm text-gray-400">
                 Choose a video uploaded to your private Joshflixtech video library.
               </p>
@@ -733,6 +857,7 @@ export default function ManageEpisodesPage() {
               <label className="mb-2 block text-sm text-gray-300">
                 Or use an external video URL
               </label>
+
               <input
                 type="url"
                 value={form.video_url}
@@ -743,6 +868,7 @@ export default function ManageEpisodesPage() {
                 placeholder="https://example.com/full-episode.mp4"
                 className="w-full rounded-lg border border-white/10 bg-[#080b12] p-3 text-white"
               />
+
               <p className="mt-2 text-xs text-gray-400">
                 Private videos stay in your private storage bucket. External direct video URLs are also supported.
               </p>
@@ -801,6 +927,7 @@ export default function ManageEpisodesPage() {
                     <p className="text-xs font-semibold uppercase tracking-wider text-[#e7bc70]">
                       Episode {episode.episode_number} · {episode.status}
                     </p>
+
                     <h3 className="mt-1 font-semibold">{episode.title}</h3>
 
                     {episode.duration_minutes && (
@@ -811,7 +938,9 @@ export default function ManageEpisodesPage() {
 
                     {episode.video_path || episode.video_url ? (
                       <p className="mt-1 text-xs text-green-400">
-                        {episode.video_path ? "Private video attached" : "External video attached"}
+                        {episode.video_path
+                          ? "Private video attached"
+                          : "External video attached"}
                       </p>
                     ) : (
                       <p className="mt-1 text-xs text-amber-300">
@@ -828,6 +957,7 @@ export default function ManageEpisodesPage() {
                     >
                       Edit
                     </button>
+
                     <button
                       type="button"
                       onClick={() => deleteEpisode(episode.id)}
@@ -856,11 +986,14 @@ export default function ManageEpisodesPage() {
             >
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-bold">Choose from Media Library</h2>
+                  <h2 className="text-xl font-bold">
+                    Choose from Media Library
+                  </h2>
                   <p className="mt-1 text-sm text-gray-400">
                     Select an image to use as this episode's thumbnail.
                   </p>
                 </div>
+
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -870,6 +1003,7 @@ export default function ManageEpisodesPage() {
                   >
                     Refresh
                   </button>
+
                   <button
                     type="button"
                     onClick={() => setImagePickerOpen(false)}
@@ -905,6 +1039,7 @@ export default function ManageEpisodesPage() {
                         alt={file.name}
                         className="h-32 w-full object-cover transition group-hover:scale-[1.02]"
                       />
+
                       <span className="block truncate px-3 py-2 text-xs text-gray-300">
                         {file.name}
                       </span>

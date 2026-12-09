@@ -52,11 +52,44 @@ export default function ManageSeasonsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
 
-  // Media Library picker state
   const [imagePickerOpen, setImagePickerOpen] = useState(false);
   const [images, setImages] = useState<ImageFile[]>([]);
   const [imagesLoading, setImagesLoading] = useState(false);
   const [imageError, setImageError] = useState("");
+
+  // Record administrator actions without interrupting the main operation.
+  async function recordAdminActivity(
+    action: string,
+    description: string,
+    targetId: string
+  ) {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+
+      if (!token) return;
+
+      const response = await fetch("/api/admin/activity-logs", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action,
+          target_type: "season",
+          target_id: targetId,
+          description,
+        }),
+      });
+
+      if (!response.ok) {
+        console.error("Could not record season activity:", await response.text());
+      }
+    } catch (error) {
+      console.error("Season activity logging error:", error);
+    }
+  }
 
   const loadShows = useCallback(async () => {
     const { data, error } = await supabase
@@ -129,7 +162,6 @@ export default function ManageSeasonsPage() {
             ? `${folderPath}/${item.name}`
             : item.name;
 
-          // Folders have no file ID. Scan them recursively.
           if (!item.id) {
             await scanFolder(fullPath);
             continue;
@@ -304,21 +336,49 @@ export default function ManageSeasonsPage() {
       status: form.status,
     };
 
-    const result = editingId
-      ? await supabase
-          .from("seasons")
-          .update(seasonData)
-          .eq("id", editingId)
-      : await supabase.from("seasons").insert(seasonData);
+    const showTitle =
+      shows.find((show) => show.id === selectedShow)?.title || "Unknown TV show";
 
-    if (result.error) {
-      setMessage("Error saving season: " + result.error.message);
-      setSaving(false);
-      return;
+    const wasEditing = Boolean(editingId);
+    let savedSeasonId = editingId;
+
+    if (editingId) {
+      const { error } = await supabase
+        .from("seasons")
+        .update(seasonData)
+        .eq("id", editingId);
+
+      if (error) {
+        setMessage("Error saving season: " + error.message);
+        setSaving(false);
+        return;
+      }
+    } else {
+      const { data, error } = await supabase
+        .from("seasons")
+        .insert(seasonData)
+        .select("id")
+        .single();
+
+      if (error) {
+        setMessage("Error saving season: " + error.message);
+        setSaving(false);
+        return;
+      }
+
+      savedSeasonId = data.id;
+    }
+
+    if (savedSeasonId) {
+      await recordAdminActivity(
+        wasEditing ? "update_season" : "create_season",
+        `${wasEditing ? "Updated" : "Created"} season ${seasonNumber}: ${form.title.trim()} for ${showTitle}`,
+        savedSeasonId
+      );
     }
 
     setMessage(
-      editingId
+      wasEditing
         ? "Season updated successfully."
         : "Season added successfully."
     );
@@ -352,6 +412,11 @@ export default function ManageSeasonsPage() {
       return;
     }
 
+    const seasonToDelete = seasons.find((season) => season.id === id);
+    const showTitle =
+      shows.find((show) => show.id === seasonToDelete?.tv_show_id)?.title ||
+      "Unknown TV show";
+
     const { error } = await supabase
       .from("seasons")
       .delete()
@@ -360,6 +425,14 @@ export default function ManageSeasonsPage() {
     if (error) {
       setMessage("Could not delete season: " + error.message);
       return;
+    }
+
+    if (seasonToDelete) {
+      await recordAdminActivity(
+        "delete_season",
+        `Deleted season ${seasonToDelete.season_number}: ${seasonToDelete.title} from ${showTitle}`,
+        id
+      );
     }
 
     if (editingId === id) resetForm();
@@ -413,6 +486,12 @@ export default function ManageSeasonsPage() {
               className="rounded-lg border border-[#e7bc70]/40 px-5 py-3 text-sm text-[#e7bc70] hover:bg-[#e7bc70]/10"
             >
               Manage Episodes
+            </Link>
+            <Link
+              href="/admin/activity-logs"
+              className="rounded-lg border border-[#e7bc70]/40 px-5 py-3 text-sm text-[#e7bc70] hover:bg-[#e7bc70]/10"
+            >
+              Activity Logs
             </Link>
             <Link
               href="/admin"
@@ -675,7 +754,6 @@ export default function ManageSeasonsPage() {
         </footer>
       </div>
 
-      {/* Media Library image picker */}
       {imagePickerOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
           <div className="max-h-[90vh] w-full max-w-5xl overflow-hidden rounded-2xl border border-white/10 bg-[#111722] shadow-2xl">
