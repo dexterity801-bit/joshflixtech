@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { useViewingProfile } from "./ViewingProfileProvider";
 
 type WatchItem = {
   id: string;
@@ -37,13 +38,28 @@ function formatTime(seconds: number) {
 }
 
 export default function ContinueWatching() {
+  const { activeProfile, loading: profileLoading } = useViewingProfile();
+
   const [items, setItems] = useState<WatchItem[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const profileId = activeProfile?.id ?? null;
+  const profileUserId = activeProfile?.user_id ?? null;
+
   const loadContinueWatching = useCallback(async () => {
+    if (!profileId || !profileUserId) {
+      setItems([]);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+
     try {
       const progressMap = new Map<string, SavedProgress>();
-      const prefix = "joshflixtech-progress-";
+
+      // Local progress is isolated by account AND viewing profile.
+      const prefix = `joshflixtech-progress-${profileUserId}-${profileId}-`;
 
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -63,39 +79,47 @@ export default function ContinueWatching() {
         }
       }
 
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData, error: authError } =
+        await supabase.auth.getUser();
 
-      if (authData.user) {
-        const { data: cloudRows, error: cloudError } = await supabase
-          .from("watch_progress")
-          .select(
-            "episode_id, current_time_seconds, duration_seconds, is_completed, updated_at"
-          )
-          .eq("user_id", authData.user.id)
-          .order("updated_at", { ascending: false });
+      if (authError) throw authError;
 
-        if (cloudError) throw cloudError;
+      // Never load progress belonging to another account.
+      if (!authData.user || authData.user.id !== profileUserId) {
+        setItems([]);
+        return;
+      }
 
-        for (const row of cloudRows ?? []) {
-          const id = String(row.episode_id);
+      const { data: cloudRows, error: cloudError } = await supabase
+        .from("watch_progress")
+        .select(
+          "episode_id, current_time_seconds, duration_seconds, is_completed, updated_at"
+        )
+        .eq("user_id", profileUserId)
+        .eq("viewing_profile_id", profileId)
+        .order("updated_at", { ascending: false });
 
-          if (row.is_completed) {
-            progressMap.delete(id);
-            localStorage.removeItem(`${prefix}${id}`);
-          } else {
-            progressMap.set(id, {
-              id,
-              time: Number(row.current_time_seconds || 0),
-              duration: Number(row.duration_seconds || 0),
-              completed: false,
-            });
+      if (cloudError) throw cloudError;
 
-            if (Number(row.current_time_seconds) > 0) {
-              localStorage.setItem(
-                `${prefix}${id}`,
-                String(row.current_time_seconds)
-              );
-            }
+      for (const row of cloudRows ?? []) {
+        const id = String(row.episode_id);
+
+        if (row.is_completed) {
+          progressMap.delete(id);
+          localStorage.removeItem(`${prefix}${id}`);
+        } else {
+          progressMap.set(id, {
+            id,
+            time: Number(row.current_time_seconds || 0),
+            duration: Number(row.duration_seconds || 0),
+            completed: false,
+          });
+
+          if (Number(row.current_time_seconds) > 0) {
+            localStorage.setItem(
+              `${prefix}${id}`,
+              String(row.current_time_seconds)
+            );
           }
         }
       }
@@ -217,9 +241,11 @@ export default function ContinueWatching() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [profileId, profileUserId]);
 
   useEffect(() => {
+    if (profileLoading) return;
+
     void loadContinueWatching();
 
     const refresh = () => {
@@ -247,9 +273,9 @@ export default function ContinueWatching() {
       document.removeEventListener("visibilitychange", handleVisibility);
       authListener.subscription.unsubscribe();
     };
-  }, [loadContinueWatching]);
+  }, [loadContinueWatching, profileLoading]);
 
-  if (loading || items.length === 0) return null;
+  if (loading || profileLoading || items.length === 0) return null;
 
   return (
     <section className="mx-auto max-w-7xl px-5 py-12">
@@ -293,7 +319,6 @@ export default function ContinueWatching() {
               key={item.id}
               className="group overflow-hidden rounded-2xl border border-white/10 bg-[#11131a] transition duration-300 hover:-translate-y-1 hover:border-[#d6aa55]/60 hover:shadow-xl hover:shadow-[#d6aa55]/5"
             >
-              {/* IMAGE AND WATCHING PROGRESS */}
               <div className="relative h-48 overflow-hidden bg-[#20232c]">
                 {item.image ? (
                   <img
@@ -310,19 +335,16 @@ export default function ContinueWatching() {
 
                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-transparent" />
 
-                {/* EPISODE INFORMATION */}
                 <span className="absolute bottom-5 left-4 rounded-full border border-[#d6aa55]/40 bg-black/80 px-3 py-2 text-xs font-bold text-[#e7bc70]">
                   Season {item.season_number}
                   <span className="mx-2 text-white/50">·</span>
                   Episode {item.episode_number}
                 </span>
 
-                {/* WATCHED PERCENTAGE */}
                 <span className="absolute right-4 top-4 rounded-full border border-white/10 bg-black/80 px-3 py-2 text-xs font-bold text-white">
                   {percentage.toFixed(0)}% watched
                 </span>
 
-                {/* IMAGE PROGRESS BAR */}
                 <div className="absolute bottom-0 left-0 h-1.5 w-full bg-white/20">
                   <div
                     className="h-full bg-[#d6aa55] transition-all duration-500"
@@ -331,7 +353,6 @@ export default function ContinueWatching() {
                 </div>
               </div>
 
-              {/* EPISODE DETAILS */}
               <div className="p-5">
                 <h3 className="text-lg font-black text-white">
                   {item.show_title}
@@ -341,7 +362,6 @@ export default function ContinueWatching() {
                   {item.title}
                 </p>
 
-                {/* RESUME TIME AND REMAINING TIME */}
                 <div className="mt-5 grid grid-cols-2 gap-3">
                   <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
@@ -362,7 +382,6 @@ export default function ContinueWatching() {
                   </div>
                 </div>
 
-                {/* SECONDARY PROGRESS BAR */}
                 <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10">
                   <div
                     className="h-full rounded-full bg-[#d6aa55]"
@@ -370,7 +389,6 @@ export default function ContinueWatching() {
                   />
                 </div>
 
-                {/* RESUME BUTTON */}
                 <Link
                   href={`/watch/${item.id}`}
                   className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-[#d6aa55] px-5 py-3.5 text-sm font-black text-black transition hover:bg-[#edc77d]"

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useViewingProfile } from "../components/ViewingProfileProvider";
 
 type ProgressRow = {
   episode_id: string;
@@ -59,17 +60,34 @@ function formatDate(date: string) {
 export default function HistoryPage() {
   const router = useRouter();
 
+  const {
+    activeProfile,
+    loading: profileLoading,
+  } = useViewingProfile();
+
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<"all" | "progress" | "completed">("all");
 
+  const profileId = activeProfile?.id ?? null;
+  const profileUserId = activeProfile?.user_id ?? null;
+
   useEffect(() => {
+    if (profileLoading) return;
+
+    if (!profileId || !profileUserId) {
+      setItems([]);
+      setLoading(false);
+      return;
+    }
+
     let active = true;
 
     async function loadHistory() {
       setLoading(true);
       setError("");
+      setItems([]);
 
       try {
         const { data: authData, error: authError } =
@@ -80,13 +98,19 @@ export default function HistoryPage() {
           return;
         }
 
+        if (authData.user.id !== profileUserId) {
+          setItems([]);
+          return;
+        }
+
         const { data: progressRows, error: progressError } =
           await supabase
             .from("watch_progress")
             .select(
               "episode_id, current_time_seconds, duration_seconds, is_completed, updated_at"
             )
-            .eq("user_id", authData.user.id)
+            .eq("user_id", profileUserId)
+            .eq("viewing_profile_id", profileId)
             .order("updated_at", { ascending: false });
 
         if (progressError) throw progressError;
@@ -97,7 +121,6 @@ export default function HistoryPage() {
 
         if (progress.length === 0) {
           setItems([]);
-          setLoading(false);
           return;
         }
 
@@ -121,7 +144,6 @@ export default function HistoryPage() {
 
         if (episodeRows.length === 0) {
           setItems([]);
-          setLoading(false);
           return;
         }
 
@@ -204,7 +226,7 @@ export default function HistoryPage() {
           })
           .filter((item): item is HistoryItem => item !== null);
 
-        setItems(results);
+        if (active) setItems(results);
       } catch (err) {
         console.error("Viewing history error:", err);
 
@@ -225,7 +247,7 @@ export default function HistoryPage() {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [router, profileId, profileUserId, profileLoading]);
 
   const filteredItems = items.filter((item) => {
     if (filter === "completed") return item.completed;
@@ -239,7 +261,6 @@ export default function HistoryPage() {
   return (
     <main className="min-h-screen bg-[#08090d] px-5 py-8 text-white sm:px-10">
       <div className="mx-auto max-w-7xl">
-
         <Link
           href="/dashboard"
           className="inline-flex items-center gap-2 text-sm font-semibold text-gray-400 transition hover:text-[#e7bc70]"
@@ -259,6 +280,19 @@ export default function HistoryPage() {
           <p className="mt-3 text-gray-400">
             Keep track of the episodes you've watched and continue where you stopped.
           </p>
+
+          {activeProfile && (
+            <p className="mt-3 text-sm text-[#e7bc70]">
+              Viewing as: {activeProfile.display_name}
+            </p>
+          )}
+
+          <Link
+            href="/profiles"
+            className="mt-3 inline-flex text-xs font-bold text-gray-400 transition hover:text-[#e7bc70]"
+          >
+            Switch viewing profile →
+          </Link>
         </header>
 
         {!loading && !error && items.length > 0 && (
@@ -360,7 +394,9 @@ export default function HistoryPage() {
           </div>
         ) : filteredItems.length === 0 ? (
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-12 text-center">
-            <p className="text-lg font-bold">Nothing in this category yet.</p>
+            <p className="text-lg font-bold">
+              Nothing in this category yet.
+            </p>
             <p className="mt-2 text-sm text-gray-400">
               Try selecting another filter.
             </p>
@@ -373,7 +409,10 @@ export default function HistoryPage() {
                 : item.duration > 0
                   ? Math.min(
                       100,
-                      Math.max(0, (item.current_time / item.duration) * 100)
+                      Math.max(
+                        0,
+                        (item.current_time / item.duration) * 100
+                      )
                     )
                   : 0;
 
@@ -419,7 +458,9 @@ export default function HistoryPage() {
                   </div>
 
                   <div className="p-5">
-                    <h2 className="text-lg font-black">{item.show_title}</h2>
+                    <h2 className="text-lg font-black">
+                      {item.show_title}
+                    </h2>
 
                     <p className="mt-1 text-sm text-gray-400">
                       {item.title}
@@ -441,7 +482,8 @@ export default function HistoryPage() {
 
                     {item.duration > 0 && (
                       <p className="mt-2 text-xs text-gray-500">
-                        {formatTime(item.current_time)} of {formatTime(item.duration)}
+                        {formatTime(item.current_time)} of{" "}
+                        {formatTime(item.duration)}
                       </p>
                     )}
 

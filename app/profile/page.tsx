@@ -12,12 +12,21 @@ type Profile = {
   avatar_url: string | null;
 };
 
+type Subscription = {
+  plan_id: string;
+  billing_interval: "monthly" | "annual";
+  status: "active" | "pending" | "cancelled" | "expired" | "past_due";
+  current_period_end: string | null;
+};
+
 export default function ProfilePage() {
   const router = useRouter();
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [subscription, setSubscription] = useState<Subscription | null>(null);
+  const [planName, setPlanName] = useState("Free");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -73,7 +82,6 @@ export default function ProfilePage() {
 
       let currentProfile = data;
 
-      // If the profile already existed, fetch it without overwriting it.
       if (!currentProfile) {
         const { data: existingProfile, error: fetchError } =
           await supabase
@@ -101,6 +109,37 @@ export default function ProfilePage() {
 
       setProfile(currentProfile);
       setDisplayName(currentProfile.display_name ?? "");
+
+      // Load the account subscription.
+      const { data: subscriptionData, error: subscriptionError } =
+        await supabase
+          .from("user_subscriptions")
+          .select(
+            "plan_id, billing_interval, status, current_period_end"
+          )
+          .eq("user_id", user.id)
+          .maybeSingle();
+
+      if (!active) return;
+
+      if (!subscriptionError && subscriptionData) {
+        setSubscription(subscriptionData as Subscription);
+
+        // Get the display name of the subscribed plan.
+        const { data: planData } = await supabase
+          .from("subscription_plans")
+          .select("name")
+          .eq("id", subscriptionData.plan_id)
+          .maybeSingle();
+
+        if (!active) return;
+
+        setPlanName(planData?.name || subscriptionData.plan_id);
+      } else if (!subscriptionError) {
+        setSubscription(null);
+        setPlanName("Free");
+      }
+
       setLoading(false);
     }
 
@@ -161,6 +200,27 @@ export default function ProfilePage() {
     router.refresh();
   }
 
+  const formattedExpiry = subscription?.current_period_end
+    ? new Date(subscription.current_period_end).toLocaleDateString(
+        "en-NG",
+        {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        }
+      )
+    : "Not available";
+
+  const subscriptionStatus =
+    subscription?.status || "active";
+
+  const statusColor =
+    subscriptionStatus === "active"
+      ? "text-green-400"
+      : subscriptionStatus === "pending"
+      ? "text-yellow-400"
+      : "text-red-400";
+
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#08090d] text-white">
@@ -208,6 +268,61 @@ export default function ProfilePage() {
             </p>
           </div>
 
+          {/* SUBSCRIPTION INFORMATION */}
+          <div className="mb-9 rounded-2xl border border-[#d6aa55]/25 bg-gradient-to-br from-[#d6aa55]/10 to-transparent p-6">
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#d6aa55]">
+                  Your Membership
+                </p>
+
+                <h2 className="mt-2 text-2xl font-black">
+                  {planName} Plan
+                </h2>
+              </div>
+
+              <span className={`rounded-full border border-white/10 bg-black/30 px-4 py-2 text-xs font-bold uppercase ${statusColor}`}>
+                {subscriptionStatus.replace("_", " ")}
+              </span>
+            </div>
+
+            <div className="mt-6 grid grid-cols-1 gap-4 border-t border-white/10 pt-5 sm:grid-cols-2">
+
+              <div>
+                <p className="text-xs text-gray-500">
+                  Billing Interval
+                </p>
+                <p className="mt-1 text-sm font-semibold capitalize text-white">
+                  {subscription?.billing_interval || "Not applicable"}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-gray-500">
+                  Subscription Expiry
+                </p>
+                <p className="mt-1 text-sm font-semibold text-white">
+                  {formattedExpiry}
+                </p>
+              </div>
+
+            </div>
+
+            <Link
+              href="/subscribe"
+              className="mt-6 block rounded-xl bg-[#d6aa55] px-5 py-3.5 text-center text-sm font-bold text-black transition hover:bg-[#edc77d]"
+            >
+              Manage / Upgrade Subscription
+            </Link>
+
+            <p className="mt-3 text-center text-[11px] text-gray-500">
+              Your subscription does not automatically renew.
+            </p>
+
+          </div>
+
+          {/* PROFILE DETAILS */}
           <div className="space-y-6">
 
             <div>
@@ -266,6 +381,7 @@ export default function ProfilePage() {
 
           </div>
 
+          {/* ACCOUNT ACTIONS */}
           <div className="mt-10 border-t border-white/10 pt-7">
 
             <Link

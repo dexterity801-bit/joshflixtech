@@ -50,11 +50,11 @@ export default function RegisterPage() {
       return;
     }
 
-    if (data.session) {
-      router.replace("/");
-      router.refresh();
-      return;
-    }
+   if (data.session) {
+  router.replace("/profiles");
+  router.refresh();
+  return;
+}
 
     setMessage("Your account has been created. Check your email for a confirmation link, then return here to sign in.");
     setPassword("");

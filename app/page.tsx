@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import ContinueWatching from "./components/ContinueWatching";
 import WatchlistButton from "./components/WatchlistButton";
 import Reviews from "./components/Reviews";
+import { useViewingProfile } from "./components/ViewingProfileProvider";
 
 type Season = {
   id: string;
@@ -73,6 +74,14 @@ function getCountryFlag(code: string | null) {
 }
 
 export default function Home() {
+  const {
+    profiles,
+    activeProfile,
+    loading: viewingProfilesLoading,
+    selectProfile,
+  } = useViewingProfile();
+
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [movies, setMovies] = useState<Movie[]>([]);
   const [tvShows, setTvShows] = useState<Movie[]>([]);
   const [search, setSearch] = useState("");
@@ -130,7 +139,7 @@ export default function Home() {
     };
   }, []);
 
-  // LOAD PROFILE NAME
+  // LOAD ACCOUNT PROFILE NAME
   useEffect(() => {
     let active = true;
 
@@ -590,14 +599,14 @@ export default function Home() {
             />
           </a>
 
-          <nav className="hidden items-center gap-7 text-[12px] font-medium tracking-wide text-[#b8b8bd] xl:flex">
-            <a href="#" className="text-[#e4c58e]">Home</a>
-            <a href="#movies" className="transition hover:text-[#e4c58e]">Movies</a>
-            <a href="#series" className="transition hover:text-[#e4c58e]">Series</a>
-            <a href="#categories" className="transition hover:text-[#e4c58e]">Discover</a>
-            <a href="#continue-watching" className="transition hover:text-[#e4c58e]">Continue Watching</a>
-          </nav>
-
+<nav className="hidden items-center gap-7 text-[12px] font-medium tracking-wide text-[#b8b8bd] xl:flex">
+  <a href="#" className="text-[#e4c58e]">Home</a>
+  <a href="#movies" className="transition hover:text-[#e4c58e]">Movies</a>
+  <a href="#series" className="transition hover:text-[#e4c58e]">Series</a>
+  <a href="#categories" className="transition hover:text-[#e4c58e]">Discover</a>
+  <a href="#continue-watching" className="transition hover:text-[#e4c58e]">Continue Watching</a>
+  <a href="/subscribe" className="transition hover:text-[#e4c58e]">Plans</a>
+</nav>
           <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
@@ -616,17 +625,131 @@ export default function Home() {
                 Checking...
               </span>
             ) : accountUser ? (
-              <a
-                href="/profile"
-                className="flex items-center gap-2 rounded-full border border-[#c6a36a]/30 bg-[#c6a36a]/[0.08] py-1.5 pl-1.5 pr-3 transition hover:bg-[#c6a36a]/[0.15]"
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#e4c58e] to-[#a17d47] text-xs font-black text-[#17130d]">
-                  {(profileName || "J").charAt(0).toUpperCase()}
-                </span>
-                <span className="hidden max-w-[110px] truncate text-xs font-semibold text-[#e4c58e] sm:block">
-                  {profileName || "My Profile"}
-                </span>
-              </a>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setProfileMenuOpen(!profileMenuOpen)}
+                  aria-expanded={profileMenuOpen}
+                  aria-haspopup="menu"
+                  className="flex items-center gap-2 rounded-full border border-[#c6a36a]/30 bg-[#c6a36a]/[0.08] py-1.5 pl-1.5 pr-3 transition hover:border-[#c6a36a]/60 hover:bg-[#c6a36a]/[0.15]"
+                >
+                  {activeProfile?.avatar_url ? (
+                    <img
+                      src={activeProfile.avatar_url}
+                      alt={activeProfile.display_name}
+                      className="h-8 w-8 rounded-full object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#e4c58e] to-[#a17d47] text-xs font-black text-[#17130d]">
+                      {(activeProfile?.display_name || "J")
+                        .charAt(0)
+                        .toUpperCase()}
+                    </span>
+                  )}
+
+                  <span className="hidden max-w-[110px] truncate text-xs font-semibold text-[#e4c58e] sm:block">
+                    {viewingProfilesLoading
+                      ? "Loading..."
+                      : activeProfile?.display_name || "My Profile"}
+                  </span>
+
+                  <span className="text-[10px] text-[#c6a36a]">▼</span>
+                </button>
+
+                {profileMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full z-[100] mt-3 w-72 overflow-hidden rounded-2xl border border-[#c6a36a]/20 bg-[#111217] shadow-2xl shadow-black/60"
+                  >
+                    <div className="border-b border-white/[0.07] px-4 py-3">
+                      <p className="text-[9px] font-bold uppercase tracking-[0.25em] text-[#c6a36a]">
+                        Your viewing profiles
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500">
+                        Switch between your profiles
+                      </p>
+                    </div>
+
+                    <div className="max-h-64 overflow-y-auto p-2">
+                      {profiles.map((profile) => (
+                        <button
+                          key={profile.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            selectProfile(profile.id);
+                            setProfileMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${
+                            activeProfile?.id === profile.id
+                              ? "bg-[#c6a36a]/[0.12]"
+                              : "hover:bg-white/[0.05]"
+                          }`}
+                        >
+                          {profile.avatar_url ? (
+                            <img
+                              src={profile.avatar_url}
+                              alt={profile.display_name}
+                              className="h-10 w-10 rounded-full object-cover"
+                            />
+                          ) : (
+                            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#e4c58e] to-[#a17d47] text-sm font-black text-[#17130d]">
+                              {profile.display_name.charAt(0).toUpperCase()}
+                            </span>
+                          )}
+
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold text-white">
+                              {profile.display_name}
+                            </span>
+                            <span className="text-[10px] text-gray-500">
+                              {profile.is_kids ? "Kids profile" : "Viewing profile"}
+                            </span>
+                          </span>
+
+                          {activeProfile?.id === profile.id && (
+                            <span className="text-sm text-[#d6b77d]">✓</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="border-t border-white/[0.07] p-2">
+                      <a
+                        href="/profiles"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="block rounded-lg px-3 py-3 text-xs font-semibold text-[#e4c58e] transition hover:bg-white/[0.05]"
+                      >
+                        View all profiles →
+                      </a>
+
+                      <a
+                        href="/profiles/manage"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="block rounded-lg px-3 py-3 text-xs text-gray-300 transition hover:bg-white/[0.05] hover:text-white"
+                      >
+                        Manage profiles
+                      </a>
+
+                      <a
+                        href="/profile"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="block rounded-lg px-3 py-3 text-xs text-gray-300 transition hover:bg-white/[0.05] hover:text-white"
+                      >
+                        Account settings
+                      </a>
+
+                      <a
+                        href="/watchlist"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="block rounded-lg px-3 py-3 text-xs text-gray-300 transition hover:bg-white/[0.05] hover:text-white"
+                      >
+                        My watchlist
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
             ) : (
               <a
                 href="/login"
@@ -664,6 +787,7 @@ export default function Home() {
           </div>
         )}
 
+        {/* MOBILE NAVIGATION */}
         {mobileMenu && (
           <div className="border-t border-white/[0.07] bg-[#101116] px-5 py-4 xl:hidden">
             <nav className="mx-auto flex max-w-[1500px] flex-col gap-1 sm:px-3">
@@ -674,7 +798,10 @@ export default function Home() {
                 ["Discover", "#categories"],
                 ["Continue Watching", "#continue-watching"],
                 ["My Watchlist", "/watchlist"],
-                ["My Profile", "/profile"],
+["Switch Profile", "/profiles"],
+["Manage Profiles", "/profiles/manage"],
+["Account Settings", "/profile"],
+["Subscription Plans", "/subscribe"],
               ].map(([label, href]) => (
                 <a
                   key={label}
@@ -1022,12 +1149,12 @@ export default function Home() {
               <h3 className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#e4c58e]">
                 Explore
               </h3>
-              <div className="mt-5 flex flex-col gap-3 text-sm text-[#85858c]">
-                <a href="#movies" className="transition hover:text-[#e4c58e]">Movies</a>
-                <a href="#series" className="transition hover:text-[#e4c58e]">TV Shows</a>
-                <a href="#categories" className="transition hover:text-[#e4c58e]">Discover</a>
-                <a href="#continue-watching" className="transition hover:text-[#e4c58e]">Continue Watching</a>
-              </div>
+<div className="mt-5 flex flex-col gap-3 text-sm text-[#85858c]">
+  <a href="#movies" className="transition hover:text-[#e4c58e]">Movies</a>
+  <a href="#series" className="transition hover:text-[#e4c58e]">TV Shows</a>
+  <a href="#categories" className="transition hover:text-[#e4c58e]">Discover</a>
+  <a href="#continue-watching" className="transition hover:text-[#e4c58e]">Continue Watching</a>
+</div>
             </div>
 
             <div>
@@ -1035,7 +1162,9 @@ export default function Home() {
                 Your account
               </h3>
               <div className="mt-5 flex flex-col gap-3 text-sm text-[#85858c]">
-                <a href="/profile" className="transition hover:text-[#e4c58e]">My Profile</a>
+                <a href="/profiles" className="transition hover:text-[#e4c58e]">Switch Profile</a>
+                <a href="/profiles/manage" className="transition hover:text-[#e4c58e]">Manage Profiles</a>
+                <a href="/profile" className="transition hover:text-[#e4c58e]">Account Settings</a>
                 <a href="/watchlist" className="transition hover:text-[#e4c58e]">My Watchlist</a>
                 <a href="/login" className="transition hover:text-[#e4c58e]">Sign In</a>
               </div>

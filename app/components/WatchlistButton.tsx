@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useViewingProfile } from "./ViewingProfileProvider";
 
 type WatchlistButtonProps = {
   itemId: string;
@@ -13,6 +14,7 @@ export default function WatchlistButton({
   itemId,
 }: WatchlistButtonProps) {
   const router = useRouter();
+  const { activeProfile, loading: profileLoading } = useViewingProfile();
 
   const [userId, setUserId] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -20,13 +22,12 @@ export default function WatchlistButton({
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
 
-  // FOLLOW THE SAME AUTHENTICATION SESSION AS THE HOMEPAGE
+  // Follow the authenticated account session.
   useEffect(() => {
     let active = true;
 
     async function checkLogin() {
-      const { data, error: authError } =
-        await supabase.auth.getUser();
+      const { data, error: authError } = await supabase.auth.getUser();
 
       if (!active) return;
 
@@ -44,7 +45,6 @@ export default function WatchlistButton({
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-
       setUserId(session?.user?.id ?? null);
     });
 
@@ -54,12 +54,17 @@ export default function WatchlistButton({
     };
   }, []);
 
-  // CHECK WHETHER THIS TITLE IS ALREADY SAVED
+  const profileId =
+    activeProfile && activeProfile.user_id === userId
+      ? activeProfile.id
+      : null;
+
+  // Check whether this title belongs to the active viewing profile.
   useEffect(() => {
     let active = true;
 
     async function checkWatchlist() {
-      if (!userId) {
+      if (!userId || !profileId || profileLoading) {
         setSaved(false);
         setLoading(false);
         return;
@@ -73,6 +78,7 @@ export default function WatchlistButton({
           .from("watchlist")
           .select("id")
           .eq("user_id", userId)
+          .eq("viewing_profile_id", profileId)
           .eq("catalogue_id", itemId)
           .maybeSingle();
 
@@ -80,12 +86,14 @@ export default function WatchlistButton({
 
         if (queryError) {
           setError(queryError.message);
+          setSaved(false);
         } else {
           setSaved(Boolean(data));
         }
       } catch {
         if (active) {
           setError("Unable to check your watchlist.");
+          setSaved(false);
         }
       } finally {
         if (active) {
@@ -99,14 +107,18 @@ export default function WatchlistButton({
     return () => {
       active = false;
     };
-  }, [userId, itemId]);
+  }, [userId, profileId, itemId, profileLoading]);
 
   async function toggleWatchlist() {
     if (working) return;
 
-    // ONLY REDIRECT WHEN THERE IS NO AUTHENTICATED SESSION
     if (!userId) {
       router.push("/login");
+      return;
+    }
+
+    if (profileLoading || !profileId) {
+      router.push("/profiles");
       return;
     }
 
@@ -119,6 +131,7 @@ export default function WatchlistButton({
           .from("watchlist")
           .delete()
           .eq("user_id", userId)
+          .eq("viewing_profile_id", profileId)
           .eq("catalogue_id", itemId);
 
         if (deleteError) throw deleteError;
@@ -129,6 +142,7 @@ export default function WatchlistButton({
           .from("watchlist")
           .insert({
             user_id: userId,
+            viewing_profile_id: profileId,
             catalogue_id: itemId,
           });
 
@@ -152,7 +166,7 @@ export default function WatchlistButton({
       <button
         type="button"
         onClick={toggleWatchlist}
-        disabled={working}
+        disabled={working || loading || profileLoading}
         aria-label={saved ? "Remove from My List" : "Add to My List"}
         className={`relative z-20 w-full cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold transition disabled:cursor-wait disabled:opacity-60 ${
           saved

@@ -1,10 +1,11 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useViewingProfile } from "../components/ViewingProfileProvider";
 
 type Movie = {
   id: string;
@@ -31,124 +32,139 @@ function withTimeout<T>(
 
 export default function WatchlistPage() {
   const router = useRouter();
+  const { activeProfile, loading: profileLoading } = useViewingProfile();
 
+  const [userId, setUserId] = useState<string | null>(null);
   const [movies, setMovies] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(true);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
+  // Check the authenticated account.
   useEffect(() => {
     let active = true;
 
-    async function loadWatchlist() {
-      setLoading(true);
-      setError("");
+    async function checkLogin() {
+      const { data, error: authError } = await supabase.auth.getUser();
 
-      try {
-        const { data: authData, error: authError } =
-          await withTimeout(
-            supabase.auth.getSession(),
-            "Authentication is taking too long. Please refresh and try again."
-          );
+      if (!active) return;
 
-        if (authError) throw authError;
-        if (!active) return;
-
-        const user = authData.session?.user;
-
-        if (!user) {
-          router.push("/login");
-          return;
-        }
-
-        const { data: savedItems, error: watchlistError } =
-          await withTimeout(
-            supabase
-              .from("watchlist")
-              .select("catalogue_id, created_at")
-              .eq("user_id", user.id)
-              .order("created_at", { ascending: false }),
-            "Loading your saved titles timed out. Please try again."
-          );
-
-        if (watchlistError) throw watchlistError;
-        if (!active) return;
-
-        if (!savedItems || savedItems.length === 0) {
-          setMovies([]);
-          return;
-        }
-
-        const ids = savedItems.map((item) => item.catalogue_id);
-
-        const { data: catalogueItems, error: catalogueError } =
-          await withTimeout(
-            supabase
-              .from("catalogue")
-              .select("*")
-              .in("id", ids),
-            "Loading movie details timed out. Please try again."
-          );
-
-        if (catalogueError) throw catalogueError;
-        if (!active) return;
-
-        const orderedMovies = ids
-          .map((id) =>
-            catalogueItems?.find((item) => item.id === id)
-          )
-          .filter((item): item is Movie => Boolean(item));
-
-        setMovies(orderedMovies);
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load your watchlist. Please try again."
-          );
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
+      if (authError || !data.user) {
+        setUserId(null);
+        router.replace("/login");
+        return;
       }
+
+      setUserId(data.user.id);
     }
 
-    void loadWatchlist();
+    void checkLogin();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+
+      const nextUserId = session?.user?.id ?? null;
+      setUserId(nextUserId);
+
+      if (!nextUserId) {
+        router.replace("/login");
+      }
+    });
 
     return () => {
       active = false;
+      subscription.unsubscribe();
     };
   }, [router]);
 
+  const profileId =
+    activeProfile && activeProfile.user_id === userId
+      ? activeProfile.id
+      : null;
+
+  // Load only the active viewing profile's watchlist.
+  const loadWatchlist = useCallback(async () => {
+    if (!userId || !profileId) return;
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const { data: savedItems, error: watchlistError } =
+        await withTimeout(
+          supabase
+            .from("watchlist")
+            .select("catalogue_id, created_at")
+            .eq("user_id", userId)
+            .eq("viewing_profile_id", profileId)
+            .order("created_at", { ascending: false }),
+          "Loading your saved titles timed out. Please try again."
+        );
+
+      if (watchlistError) throw watchlistError;
+
+      if (!savedItems || savedItems.length === 0) {
+        setMovies([]);
+        return;
+      }
+
+      const ids = savedItems.map((item) => item.catalogue_id);
+
+      const { data: catalogueItems, error: catalogueError } =
+        await withTimeout(
+          supabase
+            .from("catalogue")
+            .select("*")
+            .in("id", ids),
+          "Loading movie details timed out. Please try again."
+        );
+
+      if (catalogueError) throw catalogueError;
+
+      const orderedMovies = ids
+        .map((id) =>
+          catalogueItems?.find((item) => item.id === id)
+        )
+        .filter((item): item is Movie => Boolean(item));
+
+      setMovies(orderedMovies);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load your watchlist. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [userId, profileId]);
+
+  useEffect(() => {
+    if (profileLoading || !userId || !profileId) {
+      setMovies([]);
+      setLoading(true);
+      return;
+    }
+
+    void loadWatchlist();
+  }, [profileLoading, userId, profileId, loadWatchlist]);
+
+  // Remove a title from this viewing profile only.
   async function removeFromWatchlist(movieId: string) {
-    if (removingId) return;
+    if (removingId || !userId || !profileId) return;
 
     setRemovingId(movieId);
     setError("");
 
     try {
-      const { data: authData, error: authError } =
-        await withTimeout(
-          supabase.auth.getSession(),
-          "Authentication timed out. Please try again."
-        );
-
-      if (authError) throw authError;
-
-      const user = authData.session?.user;
-
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-
       const { error: deleteError } = await withTimeout(
         supabase
           .from("watchlist")
           .delete()
-          .eq("user_id", user.id)
+          .eq("user_id", userId)
+          .eq("viewing_profile_id", profileId)
           .eq("catalogue_id", movieId),
         "Removing this title timed out. Please try again."
       );
@@ -169,6 +185,38 @@ export default function WatchlistPage() {
     }
   }
 
+  if (profileLoading || loading) {
+    return (
+      <main className="min-h-screen bg-[#08090d] px-5 py-8 text-white sm:px-10">
+        <div className="mx-auto max-w-7xl py-32 text-center">
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-white/10 border-t-[#d6aa55]" />
+          <p className="mt-4 text-gray-400">
+            Loading your watchlist...
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!activeProfile || !profileId) {
+    return (
+      <main className="min-h-screen bg-[#08090d] px-5 py-8 text-white sm:px-10">
+        <div className="mx-auto max-w-xl py-32 text-center">
+          <h1 className="text-2xl font-bold">Select a viewing profile</h1>
+          <p className="mt-3 text-sm text-gray-400">
+            Choose a profile before accessing your personal watchlist.
+          </p>
+          <Link
+            href="/profiles"
+            className="mt-7 inline-flex rounded-xl bg-[#d6aa55] px-6 py-3 font-bold text-black hover:bg-[#e7bc70]"
+          >
+            Choose Profile
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-[#08090d] px-5 py-8 text-white sm:px-10">
       <div className="mx-auto max-w-7xl">
@@ -181,7 +229,7 @@ export default function WatchlistPage() {
 
         <div className="mb-10 mt-8">
           <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#d6aa55]">
-            Your Personal Collection
+            {activeProfile.display_name}'s Personal Collection
           </p>
 
           <h1 className="mt-3 text-4xl font-black sm:text-5xl">
@@ -191,6 +239,13 @@ export default function WatchlistPage() {
           <p className="mt-3 text-gray-400">
             All your favourite movies and TV shows, saved in one place.
           </p>
+
+          <Link
+            href="/profiles"
+            className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-[#e7bc70] hover:text-white"
+          >
+            Switch viewing profile →
+          </Link>
         </div>
 
         {error && (
@@ -198,7 +253,7 @@ export default function WatchlistPage() {
             {error}
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => void loadWatchlist()}
               className="ml-3 font-bold underline"
             >
               Try again
@@ -206,14 +261,7 @@ export default function WatchlistPage() {
           </div>
         )}
 
-        {loading ? (
-          <div className="py-24 text-center">
-            <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-white/10 border-t-[#d6aa55]" />
-            <p className="mt-4 text-gray-400">
-              Loading your watchlist...
-            </p>
-          </div>
-        ) : movies.length === 0 ? (
+        {movies.length === 0 ? (
           <div className="rounded-3xl border border-white/10 bg-white/[0.03] px-6 py-20 text-center">
             <div className="text-6xl">🎬</div>
 

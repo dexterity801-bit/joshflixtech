@@ -5,9 +5,15 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useViewingProfile } from "../components/ViewingProfileProvider";
 
 export default function DashboardPage() {
   const router = useRouter();
+
+  const {
+    activeProfile,
+    loading: profileLoading,
+  } = useViewingProfile();
 
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -18,7 +24,7 @@ export default function DashboardPage() {
   useEffect(() => {
     let active = true;
 
-    async function loadDashboard() {
+    async function loadAccount() {
       const { data: authData, error: authError } =
         await supabase.auth.getUser();
 
@@ -42,24 +48,65 @@ export default function DashboardPage() {
       if (!active) return;
 
       setDisplayName(profile?.display_name || "Movie Lover");
-
-      const { count } = await supabase
-        .from("watchlist")
-        .select("*", { count: "exact", head: true })
-        .eq("user_id", user.id);
-
-      if (!active) return;
-
-      setWatchlistCount(count ?? 0);
       setLoading(false);
     }
 
-    void loadDashboard();
+    void loadAccount();
 
     return () => {
       active = false;
     };
   }, [router]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadWatchlistCount() {
+      if (profileLoading) return;
+
+      if (!activeProfile) {
+        setWatchlistCount(0);
+        return;
+      }
+
+      const { data: authData, error: authError } =
+        await supabase.auth.getUser();
+
+      if (!active) return;
+
+      if (authError || !authData.user) {
+        router.replace("/login");
+        return;
+      }
+
+      if (authData.user.id !== activeProfile.user_id) {
+        setWatchlistCount(0);
+        return;
+      }
+
+      const { count, error } = await supabase
+        .from("watchlist")
+        .select("*", { count: "exact", head: true })
+        .eq("user_id", authData.user.id)
+        .eq("viewing_profile_id", activeProfile.id);
+
+      if (!active) return;
+
+      if (error) {
+        console.error("Watchlist count error:", error);
+        setWatchlistCount(0);
+        return;
+      }
+
+      setWatchlistCount(count ?? 0);
+    }
+
+    void loadWatchlistCount();
+
+    return () => {
+      active = false;
+    };
+  }, [activeProfile, profileLoading, router]);
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -76,7 +123,7 @@ export default function DashboardPage() {
     router.refresh();
   }
 
-  if (loading) {
+  if (loading || profileLoading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#08090d] text-white">
         <div className="text-center">
@@ -92,7 +139,6 @@ export default function DashboardPage() {
   return (
     <main className="min-h-screen bg-[#08090d] px-5 py-8 text-white sm:px-10">
       <div className="mx-auto max-w-6xl">
-
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
           <Link href="/" className="text-2xl font-black tracking-tight">
             JOSHFLIX<span className="text-[#d6aa55]">TECH</span>
@@ -139,8 +185,60 @@ export default function DashboardPage() {
           </Link>
         </section>
 
-        <section className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <section className="mt-8 rounded-2xl border border-[#d6aa55]/20 bg-gradient-to-r from-[#171820] to-[#11131a] p-6 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-5">
+            <div className="flex items-center gap-4">
+              <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl border border-[#d6aa55]/30 bg-[#d6aa55]/10 text-2xl">
+                {activeProfile?.avatar_url ? (
+                  <img
+                    src={activeProfile.avatar_url}
+                    alt={activeProfile.display_name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  "👤"
+                )}
+              </div>
 
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#d6aa55]">
+                  Active Viewing Profile
+                </p>
+
+                <h2 className="mt-1 text-xl font-black">
+                  {activeProfile?.display_name || "No profile selected"}
+                </h2>
+
+                {activeProfile?.is_kids && (
+                  <p className="mt-1 text-xs font-semibold text-green-400">
+                    Kids profile
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <Link
+              href="/profiles"
+              className="rounded-xl border border-[#d6aa55]/40 px-5 py-3 text-sm font-bold text-[#e7bc70] transition hover:bg-[#d6aa55]/10"
+            >
+              Switch Profile →
+            </Link>
+          </div>
+
+          <p className="mt-5 text-sm leading-6 text-gray-400">
+            Your watchlist, viewing history and playback progress are kept
+            separate for each viewing profile.
+          </p>
+
+          <Link
+            href="/profiles/manage"
+            className="mt-4 inline-flex text-sm font-bold text-gray-300 transition hover:text-[#e7bc70]"
+          >
+            Manage Viewing Profiles →
+          </Link>
+        </section>
+
+        <section className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           <Link
             href="/profile"
             className="group rounded-2xl border border-white/10 bg-white/[0.03] p-6 transition hover:-translate-y-1 hover:border-[#d6aa55]/60"
@@ -175,11 +273,33 @@ export default function DashboardPage() {
             </h2>
 
             <p className="mt-2 text-sm leading-6 text-gray-400">
-              Find the movies and TV shows you have saved.
+              Find the movies and TV shows saved to your active viewing profile.
             </p>
 
             <p className="mt-5 text-sm font-bold text-[#d6aa55]">
-              {watchlistCount} Saved {watchlistCount === 1 ? "Title" : "Titles"} →
+              {watchlistCount} Saved{" "}
+              {watchlistCount === 1 ? "Title" : "Titles"} →
+            </p>
+          </Link>
+
+          <Link
+            href="/history"
+            className="group rounded-2xl border border-white/10 bg-white/[0.03] p-6 transition hover:-translate-y-1 hover:border-[#d6aa55]/60"
+          >
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#d6aa55]/10 text-2xl">
+              📺
+            </div>
+
+            <h2 className="mt-5 text-xl font-bold transition group-hover:text-[#e7bc70]">
+              Viewing History
+            </h2>
+
+            <p className="mt-2 text-sm leading-6 text-gray-400">
+              Review watched episodes and continue where you stopped.
+            </p>
+
+            <p className="mt-5 text-sm font-bold text-[#d6aa55]">
+              View History →
             </p>
           </Link>
 
@@ -203,11 +323,15 @@ export default function DashboardPage() {
               Start Watching →
             </p>
           </Link>
-
         </section>
 
         <section className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-6 sm:p-8">
           <h2 className="text-xl font-bold">Account Information</h2>
+
+          <p className="mt-2 text-sm text-gray-500">
+            These details belong to your main Joshflixtech account, not an
+            individual viewing profile.
+          </p>
 
           <div className="mt-5 space-y-4">
             <div>
@@ -236,7 +360,6 @@ export default function DashboardPage() {
         <footer className="mt-16 border-t border-white/10 py-8 text-center text-xs text-gray-600">
           JOSHFLIXTECH · Your entertainment, your world.
         </footer>
-
       </div>
     </main>
   );

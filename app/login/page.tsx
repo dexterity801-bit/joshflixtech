@@ -34,8 +34,8 @@ export default function LoginPage() {
       return;
     }
 
-    router.replace("/");
-    router.refresh();
+    router.replace("/profiles");
+router.refresh();
   }
 
   return (
