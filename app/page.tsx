@@ -371,77 +371,109 @@ export default function Home() {
     setSeriesError("");
   }
 
-  // PREMIUM MOVIE CARD
+  // PREMIUM REUSABLE MOVIE AND TV SHOW CARD
   function MovieCard({ item, index }: { item: Movie; index: number }) {
     const countryFlag = getCountryFlag(item.country);
 
     return (
       <article
-        className="group w-[160px] shrink-0 sm:w-[190px] lg:w-[205px]"
+        className="josh-card group w-full min-w-0"
         style={{ animationDelay: `${index * 45}ms` }}
       >
         <button
           type="button"
           onClick={() => openTitle(item)}
-          aria-label={`View details for ${item.title}`}
-          className="block w-full text-left"
+          aria-label={`Explore ${item.title}`}
+          className="block w-full rounded-[22px] text-left outline-none focus-visible:ring-2 focus-visible:ring-[#d6b77d] focus-visible:ring-offset-4 focus-visible:ring-offset-[#090a0d]"
         >
-          <div className="relative aspect-[2/3] overflow-hidden rounded-[20px] border border-white/[0.09] bg-[#15161b] shadow-[0_12px_35px_rgba(0,0,0,0.24)] transition-all duration-500 group-hover:-translate-y-2 group-hover:border-[#d7b77a]/60 group-hover:shadow-[0_24px_55px_rgba(0,0,0,0.5)]">
-            {item.poster_url ? (
+          <div className="relative aspect-[2/3] overflow-hidden rounded-[20px] border border-white/[0.09] bg-[#15161b] shadow-[0_12px_35px_rgba(0,0,0,0.28)] transition-all duration-500 ease-out group-hover:-translate-y-2 group-hover:border-[#d7b77a]/60 group-hover:shadow-[0_25px_55px_rgba(0,0,0,0.55)]">
+            {/* POSTER FALLBACK */}
+            <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#302719] via-[#191a20] to-[#090a0d] p-5 text-center">
+              <div>
+                <span className="mb-3 block text-3xl text-[#d6b77d]">
+                  ✦
+                </span>
+                <span className="text-sm font-semibold text-[#e4c58e]">
+                  {item.title}
+                </span>
+                <span className="mt-2 block text-[9px] uppercase tracking-[0.2em] text-gray-500">
+                  Poster unavailable
+                </span>
+              </div>
+            </div>
+
+            {/* POSTER IMAGE */}
+            {item.poster_url && (
               <img
                 src={item.poster_url}
-                alt={item.title}
+                alt={`${item.title} poster`}
                 loading="lazy"
-                className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.07]"
+                onError={(event) => {
+                  event.currentTarget.style.display = "none";
+                }}
+                className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.09]"
               />
-            ) : (
-              <div className="flex h-full items-center justify-center bg-gradient-to-br from-[#28231b] to-[#101116] p-4 text-center text-sm text-gray-400">
-                {item.title}
-              </div>
             )}
 
-            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/5 to-black/15 opacity-90" />
-            <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/70 to-transparent" />
+            {/* CINEMATIC OVERLAYS */}
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/90 opacity-90" />
 
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
+
+            <div className="pointer-events-none absolute inset-0 rounded-[20px] ring-1 ring-inset ring-white/[0.08] transition group-hover:ring-[#e4c58e]/30" />
+
+            {/* CONTENT TYPE */}
+            <span className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/65 px-2.5 py-1.5 text-[8px] font-bold uppercase tracking-[0.16em] text-white/90 backdrop-blur-md">
+              {item.content_type === "tv_show" ? "TV SERIES" : "MOVIE"}
+            </span>
+
+            {/* RATING */}
             {item.rating !== null && (
-              <span className="absolute right-3 top-3 rounded-full border border-[#e3c58d]/30 bg-black/65 px-2.5 py-1 text-[11px] font-bold text-[#f0d6a5] backdrop-blur-md">
-                ★ {item.rating.toFixed(1)}
+              <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-[#e3c58d]/35 bg-black/75 px-2.5 py-1.5 text-[10px] font-bold text-[#f0d6a5] shadow-lg backdrop-blur-md">
+                <span className="text-[#e4c58e]">★</span>
+                {item.rating.toFixed(1)}
               </span>
             )}
 
+            {/* COUNTRY FLAG */}
             {countryFlag && (
               <span
                 title="Country of origin"
-                aria-label="Country of origin"
-                className="absolute bottom-3 left-3 flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/65 text-lg shadow-lg backdrop-blur-md"
+                aria-label={`Country of origin: ${item.country}`}
+                className="absolute bottom-3 left-3 flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/70 text-lg shadow-lg backdrop-blur-md"
               >
                 {countryFlag}
               </span>
             )}
 
-            <span className="absolute bottom-3 right-3 flex h-9 w-9 translate-y-2 items-center justify-center rounded-full border border-[#e3c58d]/60 bg-[#d6b77d] text-sm text-[#15120c] opacity-0 shadow-lg transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
+            {/* PLAY BUTTON */}
+            <span className="absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full border border-[#f0d6a5]/70 bg-gradient-to-br from-[#ead2a5] to-[#b9945c] text-sm text-[#17130d] shadow-[0_5px_20px_rgba(0,0,0,0.35)] transition-all duration-300 group-hover:scale-110 group-hover:shadow-[0_5px_25px_rgba(214,183,125,0.35)]">
               ▶
             </span>
 
-            <div className="absolute inset-x-3 bottom-3 translate-y-2 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
-              <span className="block text-center text-[9px] font-bold uppercase tracking-[0.22em] text-[#f0d6a5]">
+            {/* HOVER LABEL */}
+            <div className="absolute inset-x-3 bottom-[62px] hidden translate-y-2 text-center opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 sm:block">
+              <span className="text-[9px] font-bold uppercase tracking-[0.22em] text-[#f0d6a5]">
                 Explore title
               </span>
             </div>
           </div>
 
-          <h3 className="mt-3 truncate text-[14px] font-semibold tracking-wide text-white transition-colors group-hover:text-[#e4c58e]">
+          {/* TITLE */}
+          <h3 className="mt-3 truncate text-[13px] font-semibold tracking-wide text-white transition-colors duration-300 group-hover:text-[#e4c58e] sm:text-sm">
             {item.title}
           </h3>
 
-          <p className="mt-1 truncate text-[11px] tracking-wide text-[#85858c]">
+          {/* METADATA */}
+          <p className="mt-1 truncate text-[10px] tracking-wide text-[#85858c] sm:text-[11px]">
             {item.release_year ?? "Year unavailable"}
             <span className="mx-1.5 text-[#a98b58]">·</span>
             {(item.genre ?? []).slice(0, 2).join(" / ") || "Uncategorised"}
           </p>
         </button>
 
-        <div className="mt-2">
+        {/* WATCHLIST */}
+        <div className="mt-2.5">
           <WatchlistButton itemId={item.id} />
         </div>
       </article>
@@ -892,40 +924,9 @@ export default function Home() {
         )}
 
         {!loading && !error && filteredMovies.length > 0 && (
-          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-6">
-            {filteredMovies.map((movie) => (
-              <button
-                key={movie.id}
-                onClick={() => setSelectedMovie(movie)}
-                className="group text-left"
-              >
-                <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-white/10 bg-[#171820]">
-                  {movie.poster_url ? (
-                    <img src={movie.poster_url} alt={movie.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-110" />
-                  ) : (
-                    <div className="flex h-full items-center justify-center p-4 text-center text-gray-500">
-                      {movie.title}
-                    </div>
-                  )}
-
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
-
-                  {movie.rating !== null && (
-                    <span className="absolute right-3 top-3 rounded-full bg-black/70 px-2 py-1 text-xs font-bold text-[#e7bc70]">
-                      ★ {movie.rating.toFixed(1)}
-                    </span>
-                  )}
-
-                  <span className="absolute bottom-3 left-3 rounded-full bg-[#d6aa55] px-3 py-1 text-xs font-bold text-black opacity-0 transition group-hover:opacity-100">
-                    View Details
-                  </span>
-                </div>
-
-                <h3 className="mt-3 font-bold transition group-hover:text-[#e7bc70]">{movie.title}</h3>
-                <p className="mt-1 text-xs text-gray-500">
-                  {movie.release_year ?? "Year unavailable"} · {(movie.genre ?? []).join(", ") || "Uncategorised"}
-                </p>
-              </button>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-10 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            {filteredMovies.map((movie, index) => (
+              <MovieCard key={movie.id} item={movie} index={index} />
             ))}
           </div>
         )}
@@ -970,44 +971,9 @@ export default function Home() {
         )}
 
         {!loading && !error && filteredTvShows.length > 0 && (
-          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-6">
-            {filteredTvShows.map((show) => (
-              <button
-                key={show.id}
-                onClick={() => {
-                  setSelectedMovie(show);
-                  setSelectedSeason(null);
-                  setSelectedEpisode(null);
-                }}
-                className="group text-left"
-              >
-                <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-white/10 bg-[#171820]">
-                  {show.poster_url ? (
-                    <img src={show.poster_url} alt={show.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-110" />
-                  ) : (
-                    <div className="flex h-full items-center justify-center p-4 text-center text-gray-500">
-                      {show.title}
-                    </div>
-                  )}
-
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
-
-                  {show.rating !== null && (
-                    <span className="absolute right-3 top-3 rounded-full bg-black/70 px-2 py-1 text-xs font-bold text-[#e7bc70]">
-                      ★ {show.rating.toFixed(1)}
-                    </span>
-                  )}
-
-                  <span className="absolute bottom-3 left-3 rounded-full bg-[#d6aa55] px-3 py-1 text-xs font-bold text-black opacity-0 transition group-hover:opacity-100">
-                    View Details
-                  </span>
-                </div>
-
-                <h3 className="mt-3 font-bold transition group-hover:text-[#e7bc70]">{show.title}</h3>
-                <p className="mt-1 text-xs text-gray-500">
-                  {show.release_year ?? "Year unavailable"} · {(show.genre ?? []).join(", ") || "Uncategorised"}
-                </p>
-              </button>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-10 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            {filteredTvShows.map((show, index) => (
+              <MovieCard key={show.id} item={show} index={index} />
             ))}
           </div>
         )}
@@ -1039,16 +1005,17 @@ export default function Home() {
           <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr]">
             <div>
               <a
-  href="#"
-  aria-label="JoshFlixTech Home"
-  className="inline-flex items-center transition-transform duration-300 hover:scale-[1.03]"
->
-  <img
-    src="/joshflixtech-jft-logo.gif"
-    alt="JoshFlixTech"
-    className="h-12 w-auto max-w-[210px] object-contain"
-  />
-</a>
+                href="#"
+                aria-label="JoshFlixTech Home"
+                className="inline-flex items-center transition-transform duration-300 hover:scale-[1.03]"
+              >
+                <img
+                  src="/joshflixtech-jft-logo.gif"
+                  alt="JoshFlixTech"
+                  className="h-12 w-auto max-w-[210px] object-contain"
+                />
+              </a>
+
               <p className="mt-5 max-w-sm text-sm leading-7 text-[#85858c]">
                 A destination for remarkable movies, unforgettable series and
                 stories that deserve to be experienced.
