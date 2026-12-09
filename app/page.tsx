@@ -72,10 +72,6 @@ function getCountryFlag(code: string | null) {
   );
 }
 
-function formatCount(value: number) {
-  return value.toString().padStart(2, "0");
-}
-
 export default function Home() {
   const [movies, setMovies] = useState<Movie[]>([]);
   const [tvShows, setTvShows] = useState<Movie[]>([]);
@@ -234,6 +230,7 @@ export default function Home() {
       setEpisodes([]);
       setSelectedEpisode(null);
       setSeriesError("");
+      setSeasonsLoading(false);
 
       if (!selectedMovie || selectedMovie.content_type !== "tv_show") {
         return;
@@ -277,6 +274,7 @@ export default function Home() {
       setEpisodes([]);
       setSelectedEpisode(null);
       setSeriesError("");
+      setEpisodesLoading(false);
 
       if (!selectedSeason) return;
 
@@ -371,6 +369,23 @@ export default function Home() {
     setSeriesError("");
   }
 
+  // CLOSE MOVIE DETAILS WHEN ESCAPE IS PRESSED
+  useEffect(() => {
+    if (!selectedMovie) return;
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        closeTitle();
+      }
+    }
+
+    window.addEventListener("keydown", handleEscape);
+
+    return () => {
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [selectedMovie]);
+
   // PREMIUM REUSABLE MOVIE AND TV SHOW CARD
   function MovieCard({ item, index }: { item: Movie; index: number }) {
     const countryFlag = getCountryFlag(item.country);
@@ -387,7 +402,6 @@ export default function Home() {
           className="block w-full rounded-[22px] text-left outline-none focus-visible:ring-2 focus-visible:ring-[#d6b77d] focus-visible:ring-offset-4 focus-visible:ring-offset-[#090a0d]"
         >
           <div className="relative aspect-[2/3] overflow-hidden rounded-[20px] border border-white/[0.09] bg-[#15161b] shadow-[0_12px_35px_rgba(0,0,0,0.28)] transition-all duration-500 ease-out group-hover:-translate-y-2 group-hover:border-[#d7b77a]/60 group-hover:shadow-[0_25px_55px_rgba(0,0,0,0.55)]">
-            {/* POSTER FALLBACK */}
             <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#302719] via-[#191a20] to-[#090a0d] p-5 text-center">
               <div>
                 <span className="mb-3 block text-3xl text-[#d6b77d]">
@@ -402,7 +416,6 @@ export default function Home() {
               </div>
             </div>
 
-            {/* POSTER IMAGE */}
             {item.poster_url && (
               <img
                 src={item.poster_url}
@@ -415,19 +428,16 @@ export default function Home() {
               />
             )}
 
-            {/* CINEMATIC OVERLAYS */}
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/90 opacity-90" />
 
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
 
             <div className="pointer-events-none absolute inset-0 rounded-[20px] ring-1 ring-inset ring-white/[0.08] transition group-hover:ring-[#e4c58e]/30" />
 
-            {/* CONTENT TYPE */}
             <span className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/65 px-2.5 py-1.5 text-[8px] font-bold uppercase tracking-[0.16em] text-white/90 backdrop-blur-md">
               {item.content_type === "tv_show" ? "TV SERIES" : "MOVIE"}
             </span>
 
-            {/* RATING */}
             {item.rating !== null && (
               <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-[#e3c58d]/35 bg-black/75 px-2.5 py-1.5 text-[10px] font-bold text-[#f0d6a5] shadow-lg backdrop-blur-md">
                 <span className="text-[#e4c58e]">★</span>
@@ -435,7 +445,6 @@ export default function Home() {
               </span>
             )}
 
-            {/* COUNTRY FLAG */}
             {countryFlag && (
               <span
                 title="Country of origin"
@@ -446,12 +455,10 @@ export default function Home() {
               </span>
             )}
 
-            {/* PLAY BUTTON */}
             <span className="absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full border border-[#f0d6a5]/70 bg-gradient-to-br from-[#ead2a5] to-[#b9945c] text-sm text-[#17130d] shadow-[0_5px_20px_rgba(0,0,0,0.35)] transition-all duration-300 group-hover:scale-110 group-hover:shadow-[0_5px_25px_rgba(214,183,125,0.35)]">
               ▶
             </span>
 
-            {/* HOVER LABEL */}
             <div className="absolute inset-x-3 bottom-[62px] hidden translate-y-2 text-center opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 sm:block">
               <span className="text-[9px] font-bold uppercase tracking-[0.22em] text-[#f0d6a5]">
                 Explore title
@@ -459,12 +466,10 @@ export default function Home() {
             </div>
           </div>
 
-          {/* TITLE */}
           <h3 className="mt-3 truncate text-[13px] font-semibold tracking-wide text-white transition-colors duration-300 group-hover:text-[#e4c58e] sm:text-sm">
             {item.title}
           </h3>
 
-          {/* METADATA */}
           <p className="mt-1 truncate text-[10px] tracking-wide text-[#85858c] sm:text-[11px]">
             {item.release_year ?? "Year unavailable"}
             <span className="mx-1.5 text-[#a98b58]">·</span>
@@ -472,7 +477,6 @@ export default function Home() {
           </p>
         </button>
 
-        {/* WATCHLIST */}
         <div className="mt-2.5">
           <WatchlistButton itemId={item.id} />
         </div>
@@ -695,162 +699,140 @@ export default function Home() {
         </div>
       </header>
 
-{/* PREMIUM CINEMATIC FEATURED HERO */}
-<section className="relative isolate flex min-h-[680px] items-center overflow-hidden bg-[#08090d] sm:min-h-[740px]">
+      {/* PREMIUM CINEMATIC FEATURED HERO */}
+      <section className="relative isolate flex min-h-[680px] items-center overflow-hidden bg-[#08090d] sm:min-h-[740px]">
+        <div
+          className="absolute inset-0 scale-[1.04] bg-cover bg-center transition-transform duration-[20000ms] ease-out hover:scale-100"
+          style={{ backgroundImage: `url("${heroImage}")` }}
+        />
 
-  {/* Cinematic Background */}
-  <div
-    className="absolute inset-0 scale-[1.04] bg-cover bg-center transition-transform duration-[20000ms] ease-out hover:scale-100"
-    style={{ backgroundImage: `url("${heroImage}")` }}
-  />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#08090d] via-[#08090d]/85 to-[#08090d]/25" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#08090d] via-transparent to-[#08090d]/35" />
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[#08090d]/80" />
 
-  {/* Image overlays */}
-  <div className="absolute inset-0 bg-gradient-to-r from-[#08090d] via-[#08090d]/85 to-[#08090d]/25" />
-  <div className="absolute inset-0 bg-gradient-to-t from-[#08090d] via-transparent to-[#08090d]/35" />
-  <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[#08090d]/80" />
+        <div className="pointer-events-none absolute -left-40 top-1/4 h-96 w-96 rounded-full bg-[#c6a36a]/10 blur-[130px]" />
+        <div className="pointer-events-none absolute right-0 top-1/3 h-80 w-80 rounded-full bg-[#c6a36a]/10 blur-[120px]" />
 
-  {/* Gold ambient lighting */}
-  <div className="pointer-events-none absolute -left-40 top-1/4 h-96 w-96 rounded-full bg-[#c6a36a]/10 blur-[130px]" />
-  <div className="pointer-events-none absolute right-0 top-1/3 h-80 w-80 rounded-full bg-[#c6a36a]/10 blur-[120px]" />
+        <div className="relative z-10 mx-auto w-full max-w-[1500px] px-5 pb-20 pt-32 sm:px-10 lg:px-16 lg:pb-28">
+          <div className="max-w-3xl">
+            <div className="josh-fade-up mb-7 inline-flex items-center gap-2 rounded-full border border-[#d6b77d]/30 bg-black/35 px-4 py-2 backdrop-blur-xl">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-[#d6b77d]" />
+              <span className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#e4c58e] sm:text-xs">
+                Your private cinema destination
+              </span>
+            </div>
 
-  {/* Hero Content */}
-  <div className="relative z-10 mx-auto w-full max-w-[1500px] px-5 pb-20 pt-32 sm:px-10 lg:px-16 lg:pb-28">
+            <div className="josh-fade-up mb-4 flex items-center gap-3">
+              <span className="h-px w-10 bg-[#d6b77d]" />
+              <span className="text-xs font-semibold uppercase tracking-[0.3em] text-[#d6b77d]">
+                Featured collection
+              </span>
+            </div>
 
-    <div className="max-w-3xl">
+            <h1 className="josh-fade-up max-w-3xl text-5xl font-black leading-[0.98] tracking-[-0.045em] text-white sm:text-6xl md:text-7xl lg:text-[88px]">
+              {featuredContent?.title || "Discover Your Next Favourite"}
+            </h1>
 
-      {/* Premium badge */}
-      <div className="josh-fade-up mb-7 inline-flex items-center gap-2 rounded-full border border-[#d6b77d]/30 bg-black/35 px-4 py-2 backdrop-blur-xl">
-        <span className="h-2 w-2 animate-pulse rounded-full bg-[#d6b77d]" />
-        <span className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#e4c58e] sm:text-xs">
-          Your private cinema destination
-        </span>
-      </div>
+            <div className="my-7 flex items-center gap-2">
+              <span className="h-[3px] w-16 rounded-full bg-[#d6b77d]" />
+              <span className="h-[3px] w-3 rounded-full bg-[#d6b77d]/50" />
+              <span className="h-[3px] w-1 rounded-full bg-[#d6b77d]/25" />
+            </div>
 
-      {/* Featured label */}
-      <div className="josh-fade-up mb-4 flex items-center gap-3">
-        <span className="h-px w-10 bg-[#d6b77d]" />
-        <span className="text-xs font-semibold uppercase tracking-[0.3em] text-[#d6b77d]">
-          Featured collection
-        </span>
-      </div>
+            <p className="josh-fade-up max-w-2xl text-sm leading-7 text-white/75 sm:text-base sm:leading-8 md:text-lg">
+              {featuredContent?.description ||
+                "Explore an exceptional collection of movies and television series. Your next unforgettable entertainment experience starts here."}
+            </p>
 
-      {/* Featured title */}
-      <h1 className="josh-fade-up max-w-3xl text-5xl font-black leading-[0.98] tracking-[-0.045em] text-white sm:text-6xl md:text-7xl lg:text-[88px]">
-        {featuredContent?.title || "Discover Your Next Favourite"}
-      </h1>
+            {featuredContent && (
+              <div className="josh-fade-up mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 text-xs font-medium text-white/70 sm:text-sm">
+                {featuredContent.release_year && (
+                  <span>{featuredContent.release_year}</span>
+                )}
 
-      {/* Gold divider */}
-      <div className="my-7 flex items-center gap-2">
-        <span className="h-[3px] w-16 rounded-full bg-[#d6b77d]" />
-        <span className="h-[3px] w-3 rounded-full bg-[#d6b77d]/50" />
-        <span className="h-[3px] w-1 rounded-full bg-[#d6b77d]/25" />
-      </div>
+                {featuredContent.content_type && (
+                  <span className="rounded-md border border-white/20 bg-white/10 px-3 py-1.5 uppercase tracking-wider">
+                    {featuredContent.content_type === "tv_show" ? "TV Series" : "Movie"}
+                  </span>
+                )}
 
-      {/* Description */}
-      <p className="josh-fade-up max-w-2xl text-sm leading-7 text-white/75 sm:text-base sm:leading-8 md:text-lg">
-        {featuredContent?.description ||
-          "Explore an exceptional collection of movies and television series. Your next unforgettable entertainment experience starts here."}
-      </p>
+                {featuredContent.rating && (
+                  <span className="flex items-center gap-1.5 text-[#e4c58e]">
+                    <span>★</span>
+                    {featuredContent.rating}
+                  </span>
+                )}
 
-      {/* Metadata */}
-      {featuredContent && (
-        <div className="josh-fade-up mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 text-xs font-medium text-white/70 sm:text-sm">
+                {featuredContent.country && (
+                  <span className="flex items-center gap-2">
+                    {getCountryFlag(featuredContent.country)}
+                    {featuredContent.country}
+                  </span>
+                )}
 
-          {featuredContent.release_year && (
-            <span>{featuredContent.release_year}</span>
-          )}
+                {featuredContent.genre && featuredContent.genre.length > 0 && (
+                  <span>
+                    {featuredContent.genre.slice(0, 2).join(" • ")}
+                  </span>
+                )}
+              </div>
+            )}
 
-          {featuredContent.content_type && (
-            <span className="rounded-md border border-white/20 bg-white/10 px-3 py-1.5 uppercase tracking-wider">
-              {featuredContent.content_type === "tv_show" ? "TV Series" : "Movie"}
-            </span>
-          )}
+            <div className="josh-fade-up mt-9 flex flex-col gap-4 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => featuredContent && openTitle(featuredContent)}
+                disabled={!featuredContent}
+                className="group inline-flex min-h-[54px] items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-[#c6a36a] to-[#e4c58e] px-7 py-4 text-sm font-extrabold text-[#111] shadow-[0_10px_35px_rgba(198,163,106,0.2)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_15px_45px_rgba(198,163,106,0.35)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Explore featured title
+                <span className="text-lg transition-transform duration-300 group-hover:translate-x-1">
+                  →
+                </span>
+              </button>
 
-          {featuredContent.rating && (
-            <span className="flex items-center gap-1.5 text-[#e4c58e]">
-              <span>★</span>
-              {featuredContent.rating}
-            </span>
-          )}
+              <a
+                href="#movies"
+                className="inline-flex min-h-[54px] items-center justify-center gap-3 rounded-xl border border-white/25 bg-white/[0.06] px-7 py-4 text-sm font-bold text-white backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-[#d6b77d]/70 hover:bg-white/10"
+              >
+                Browse collection
+                <span className="text-[#d6b77d]">↗</span>
+              </a>
+            </div>
 
-          {featuredContent.country && (
-            <span className="flex items-center gap-2">
-              {getCountryFlag(featuredContent.country)}
-              {featuredContent.country}
-            </span>
-          )}
+            <div className="josh-fade-up mt-12 flex flex-wrap gap-8 border-t border-white/15 pt-7 sm:gap-12">
+              <div>
+                <p className="text-2xl font-black text-white sm:text-3xl">
+                  {movies.length.toLocaleString()}
+                </p>
+                <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-white/45">
+                  Movies
+                </p>
+              </div>
 
-          {featuredContent.genre && featuredContent.genre.length > 0 && (
-            <span>
-              {featuredContent.genre.slice(0, 2).join(" • ")}
-            </span>
-          )}
-        </div>
-      )}
+              <div>
+                <p className="text-2xl font-black text-white sm:text-3xl">
+                  {tvShows.length.toLocaleString()}
+                </p>
+                <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-white/45">
+                  TV Series
+                </p>
+              </div>
 
-      {/* Action buttons */}
-      <div className="josh-fade-up mt-9 flex flex-col gap-4 sm:flex-row">
-
-        <button
-          type="button"
-          onClick={() => featuredContent && openTitle(featuredContent)}
-          disabled={!featuredContent}
-          className="group inline-flex min-h-[54px] items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-[#c6a36a] to-[#e4c58e] px-7 py-4 text-sm font-extrabold text-[#111] shadow-[0_10px_35px_rgba(198,163,106,0.2)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_15px_45px_rgba(198,163,106,0.35)] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          Explore featured title
-          <span className="text-lg transition-transform duration-300 group-hover:translate-x-1">
-            →
-          </span>
-        </button>
-
-        <a
-          href="#movies"
-          className="inline-flex min-h-[54px] items-center justify-center gap-3 rounded-xl border border-white/25 bg-white/[0.06] px-7 py-4 text-sm font-bold text-white backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-[#d6b77d]/70 hover:bg-white/10"
-        >
-          Browse collection
-          <span className="text-[#d6b77d]">↗</span>
-        </a>
-
-      </div>
-
-      {/* Catalogue statistics */}
-      <div className="josh-fade-up mt-12 flex flex-wrap gap-8 border-t border-white/15 pt-7 sm:gap-12">
-
-        <div>
-          <p className="text-2xl font-black text-white sm:text-3xl">
-            {movies.length.toLocaleString()}
-          </p>
-          <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-white/45">
-            Movies
-          </p>
-        </div>
-
-        <div>
-          <p className="text-2xl font-black text-white sm:text-3xl">
-            {tvShows.length.toLocaleString()}
-          </p>
-          <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-white/45">
-            TV Series
-          </p>
+              <div>
+                <p className="text-2xl font-black text-[#d6b77d] sm:text-3xl">
+                  {(movies.length + tvShows.length).toLocaleString()}
+                </p>
+                <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-white/45">
+                  Total titles
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div>
-          <p className="text-2xl font-black text-[#d6b77d] sm:text-3xl">
-            {(movies.length + tvShows.length).toLocaleString()}
-          </p>
-          <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-white/45">
-            Total titles
-          </p>
-        </div>
-
-      </div>
-    </div>
-  </div>
-
-  {/* Bottom cinematic fade */}
-  <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-[#08090d] to-transparent" />
-
-</section>
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-[#08090d] to-transparent" />
+      </section>
 
       {/* CONTINUE WATCHING */}
       <section
@@ -1069,7 +1051,7 @@ export default function Home() {
         </div>
       </footer>
 
-      {/* MOVIE AND TV SHOW DETAILS */}
+      {/* PREMIUM MOVIE AND TV SHOW DETAILS */}
       {selectedMovie && (
         <div
           className="fixed inset-0 z-[100] overflow-y-auto bg-black/85 p-3 backdrop-blur-md sm:p-6"
