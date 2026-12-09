@@ -316,9 +316,6 @@ export default function Home() {
       const matchesSearch = movie.title
         .toLowerCase()
         .includes(search.toLowerCase());
-      const matchesSearch = movie.title
-        .toLowerCase()
-        .includes(search.toLowerCase());
 
       const matchesCategory =
         category === "All" ||
