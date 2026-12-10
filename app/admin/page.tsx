@@ -19,32 +19,32 @@ type CatalogueItem = {
 type ViewState = "checking" | "signed-out" | "not-admin" | "dashboard";
 
 const countryOptions = [
-  { code: "NG", name: "Nigeria", flag: "🇳🇬" },
-  { code: "US", name: "United States", flag: "🇺🇸" },
-  { code: "GB", name: "United Kingdom", flag: "🇬🇧" },
-  { code: "KR", name: "South Korea", flag: "🇰🇷" },
-  { code: "IN", name: "India", flag: "🇮🇳" },
-  { code: "CA", name: "Canada", flag: "🇨🇦" },
-  { code: "GH", name: "Ghana", flag: "🇬🇭" },
-  { code: "ZA", name: "South Africa", flag: "🇿🇦" },
-  { code: "JP", name: "Japan", flag: "🇯🇵" },
-  { code: "CN", name: "China", flag: "🇨🇳" },
-  { code: "FR", name: "France", flag: "🇫🇷" },
-  { code: "DE", name: "Germany", flag: "🇩🇪" },
-  { code: "ES", name: "Spain", flag: "🇪🇸" },
-  { code: "IT", name: "Italy", flag: "🇮🇹" },
-  { code: "AU", name: "Australia", flag: "🇦🇺" },
-  { code: "BR", name: "Brazil", flag: "🇧🇷" },
-  { code: "MX", name: "Mexico", flag: "🇲🇽" },
-  { code: "TR", name: "Turkey", flag: "🇹🇷" },
-  { code: "PH", name: "Philippines", flag: "🇵🇭" },
-  { code: "TH", name: "Thailand", flag: "🇹🇭" },
+  { code: "NG", name: "Nigeria", flag: "" },
+  { code: "US", name: "United States", flag: "" },
+  { code: "GB", name: "United Kingdom", flag: "" },
+  { code: "KR", name: "South Korea", flag: "" },
+  { code: "IN", name: "India", flag: "" },
+  { code: "CA", name: "Canada", flag: "" },
+  { code: "GH", name: "Ghana", flag: "" },
+  { code: "ZA", name: "South Africa", flag: "" },
+  { code: "JP", name: "Japan", flag: "" },
+  { code: "CN", name: "China", flag: "" },
+  { code: "FR", name: "France", flag: "" },
+  { code: "DE", name: "Germany", flag: "" },
+  { code: "ES", name: "Spain", flag: "" },
+  { code: "IT", name: "Italy", flag: "" },
+  { code: "AU", name: "Australia", flag: "" },
+  { code: "BR", name: "Brazil", flag: "" },
+  { code: "MX", name: "Mexico", flag: "" },
+  { code: "TR", name: "Turkey", flag: "" },
+  { code: "PH", name: "Philippines", flag: "" },
+  { code: "TH", name: "Thailand", flag: "" },
 ];
 
 function getCountryLabel(code: string | null) {
-  if (!code) return "—";
+  if (!code) return "Not specified";
   const country = countryOptions.find((item) => item.code === code);
-  return country ? `${country.flag} ${country.name}` : code;
+  return country ? country.name : code;
 }
 
 const emptyMovieForm = {
@@ -58,6 +58,8 @@ const emptyMovieForm = {
   poster_url: "",
   backdrop_url: "",
   trailer_url: "",
+  video_url: "",
+  download_url: "",
   status: "draft" as "draft" | "published",
 };
 
@@ -439,9 +441,9 @@ export default function AdminPage() {
       poster_url: movieForm.poster_url.trim() || null,
       backdrop_url: movieForm.backdrop_url.trim() || null,
       trailer_url: movieForm.trailer_url.trim() || null,
+      video_url: movieForm.video_url.trim() || null,
       status: movieForm.status,
     };
-
     const wasEditing = Boolean(editingMovieId);
 
     const result = editingMovieId
@@ -472,15 +474,46 @@ export default function AdminPage() {
 
     const targetId = editingMovieId ?? data?.id;
 
-    if (targetId) {
-      await recordAdminActivity(
-        wasEditing ? "update_movie" : "create_movie",
-        wasEditing
-          ? `Updated movie: ${title}`
-          : `Added new movie: ${title}`,
-        targetId
-      );
+    if (!targetId) {
+      setMessage("Movie saved, but its ID could not be confirmed.");
+      setMessageType("error");
+      setBusy(false);
+      return;
     }
+
+    const downloadUrl = movieForm.download_url.trim();
+
+    const downloadResult = downloadUrl
+      ? await supabase
+          .from("catalogue_downloads")
+          .upsert(
+            {
+              catalogue_id: targetId,
+              download_url: downloadUrl,
+            },
+            { onConflict: "catalogue_id" }
+          )
+      : await supabase
+          .from("catalogue_downloads")
+          .delete()
+          .eq("catalogue_id", targetId);
+
+    if (downloadResult.error) {
+      setMessage(
+        `Movie details were saved, but the download link could not be saved: ${downloadResult.error.message}`
+      );
+      setMessageType("error");
+      setBusy(false);
+      return;
+    }
+
+    await recordAdminActivity(
+      wasEditing ? "update_movie" : "create_movie",
+      wasEditing
+        ? `Updated movie: ${title}`
+        : `Added new movie: ${title}`,
+      targetId
+    );
 
     setMovieForm(emptyMovieForm);
     setEditingMovieId(null);
@@ -504,7 +537,7 @@ export default function AdminPage() {
     const { data, error } = await supabase
       .from("catalogue")
       .select(
-        "id, title, slug, description, genre, release_year, rating, poster_url, backdrop_url, trailer_url, status, content_type, country"
+        "id, title, slug, description, genre, release_year, rating, poster_url, backdrop_url, trailer_url, video_url, status, content_type, country"
       )
       .eq("id", id)
       .eq("content_type", "movie")
@@ -515,6 +548,21 @@ export default function AdminPage() {
         `Could not load movie for editing: ${
           error?.message ?? "Record not found."
         }`
+      );
+      setMessageType("error");
+      setBusy(false);
+      return;
+    }
+
+    const { data: downloadData, error: downloadError } = await supabase
+      .from("catalogue_downloads")
+      .select("download_url")
+      .eq("catalogue_id", id)
+      .maybeSingle();
+
+    if (downloadError) {
+      setMessage(
+        `Movie loaded, but its download link could not be retrieved: ${downloadError.message}`
       );
       setMessageType("error");
       setBusy(false);
@@ -533,6 +581,8 @@ export default function AdminPage() {
       poster_url: data.poster_url ?? "",
       backdrop_url: data.backdrop_url ?? "",
       trailer_url: data.trailer_url ?? "",
+      video_url: data.video_url ?? "",
+      download_url: downloadData?.download_url ?? "",
       status: data.status === "published" ? "published" : "draft",
     });
 
@@ -741,6 +791,8 @@ export default function AdminPage() {
       poster_url: data.poster_url ?? "",
       backdrop_url: data.backdrop_url ?? "",
       trailer_url: data.trailer_url ?? "",
+      video_url: "",
+      download_url: "",
       status: data.status === "published" ? "published" : "draft",
     });
 
@@ -920,7 +972,7 @@ export default function AdminPage() {
               href="/"
               className="mt-6 inline-block text-sm text-gray-500 transition hover:text-[#e7bc70]"
             >
-              ← Return to Joshflixtech
+              Return to Joshflixtech
             </a>
           </div>
         )}
@@ -973,21 +1025,21 @@ export default function AdminPage() {
                   href="/"
                   className="inline-flex items-center justify-center rounded-xl border border-white/15 px-5 py-3 text-sm font-semibold text-gray-300 transition hover:border-[#d6aa55] hover:text-[#e7bc70]"
                 >
-                  View public website ↗
+                  View public website
                 </a>
 
                 <a
                   href="/admin/analytics"
                   className="inline-flex items-center justify-center rounded-xl border border-[#d6ad55]/40 bg-[#d6ad55]/10 px-5 py-3 text-sm font-semibold text-[#d6ad55] transition hover:bg-[#d6ad55] hover:text-black"
                 >
-                  User Analytics ↗
+                  User Analytics
                 </a>
 
                 <a
                   href="/admin/activity-logs"
                   className="inline-flex items-center justify-center rounded-xl border border-[#d6ad55]/40 bg-[#d6ad55]/10 px-5 py-3 text-sm font-semibold text-[#d6ad55] transition hover:bg-[#d6ad55] hover:text-black"
                 >
-                  Activity Logs ↗
+                  Activity Logs
                 </a>
               </div>
             </div>
@@ -1098,7 +1150,7 @@ export default function AdminPage() {
                   {publishedItems.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.content_type === "tv_show" ? "TV Show" : "Movie"}
-                      {" — "}
+                      {" - "}
                       {item.title}
                       {item.release_year ? ` (${item.release_year})` : ""}
                     </option>
@@ -1168,7 +1220,7 @@ export default function AdminPage() {
                   className="group rounded-xl border border-[#d6aa55]/40 bg-black/20 p-5 transition hover:border-[#d6aa55] hover:bg-[#d6aa55]/10"
                 >
                   <p className="text-lg font-bold text-[#e7bc70]">
-                    Season Manager →
+                    Season Manager
                   </p>
 
                   <p className="mt-2 text-sm text-gray-400">
@@ -1181,7 +1233,7 @@ export default function AdminPage() {
                   className="group rounded-xl border border-[#d6aa55]/40 bg-black/20 p-5 transition hover:border-[#d6aa55] hover:bg-[#d6aa55]/10"
                 >
                   <p className="text-lg font-bold text-[#e7bc70]">
-                    Episode Manager →
+                    Episode Manager
                   </p>
 
                   <p className="mt-2 text-sm text-gray-400">
@@ -1194,7 +1246,7 @@ export default function AdminPage() {
                   className="group rounded-xl border border-[#d6aa55]/40 bg-black/20 p-5 transition hover:border-[#d6aa55] hover:bg-[#d6aa55]/10"
                 >
                   <p className="text-lg font-bold text-[#e7bc70]">
-                    Media Library →
+                    Media Library
                   </p>
 
                   <p className="mt-2 text-sm text-gray-400">
@@ -1332,7 +1384,7 @@ export default function AdminPage() {
 
                     <div>
                       <label htmlFor="movie-rating" className={labelClass}>
-                        Rating (0–10)
+                        Rating (0 to 10)
                       </label>
                       <input
                         id="movie-rating"
@@ -1450,6 +1502,51 @@ export default function AdminPage() {
                       />
                     </div>
 
+                    <div className="sm:col-span-2">
+                      <label htmlFor="movie-video" className={labelClass}>
+                        Full Movie Video URL
+                      </label>
+                      <input
+                        id="movie-video"
+                        type="url"
+                        value={movieForm.video_url}
+                        onChange={(event) =>
+                          setMovieForm((current) => ({
+                            ...current,
+                            video_url: event.target.value,
+                          }))
+                        }
+                        className={inputClass}
+                        placeholder="https://www.youtube.com/watch?v=..."
+                      />
+                      <p className="mt-2 text-xs leading-5 text-gray-500">
+                        Enter an authorised full-movie embed URL or supported
+                        direct video URL. This is separate from the trailer.
+                        Only use content you own or have permission to distribute.
+                      </p>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label htmlFor="movie-download" className={labelClass}>
+                        Download URL
+                      </label>
+                      <input
+                        id="movie-download"
+                        type="url"
+                        value={movieForm.download_url}
+                        onChange={(event) =>
+                          setMovieForm((current) => ({
+                            ...current,
+                            download_url: event.target.value,
+                          }))
+                        }
+                        className={inputClass}
+                        placeholder="https://..."
+                      />
+                      <p className="mt-2 text-xs leading-5 text-gray-500">
+                        Add an authorised downloadable file link. Leave blank
+                        if downloads are not available for this movie.
+                      </p>
+                    </div>
                     <div>
                       <label htmlFor="movie-status" className={labelClass}>
                         Publication status
@@ -1625,7 +1722,7 @@ export default function AdminPage() {
 
                     <div>
                       <label htmlFor="tv-show-rating" className={labelClass}>
-                        Rating (0–10)
+                        Rating (0 to 10)
                       </label>
                       <input
                         id="tv-show-rating"
@@ -1866,7 +1963,7 @@ export default function AdminPage() {
                           </td>
 
                           <td className="px-5 py-4 text-gray-400">
-                            {item.release_year ?? "—"}
+                            {item.release_year ?? "Not set"}
                           </td>
 
                           <td className="px-5 py-4">
@@ -1926,14 +2023,14 @@ export default function AdminPage() {
                                   href="/admin/seasons"
                                   className="inline-flex rounded-full border border-[#d6aa55]/50 px-3 py-1.5 text-xs font-semibold text-[#e7bc70] transition hover:bg-[#d6aa55]/10"
                                 >
-                                  Seasons →
+                                  Seasons
                                 </a>
 
                                 <a
                                   href="/admin/episodes"
                                   className="inline-flex rounded-full border border-[#d6aa55]/50 px-3 py-1.5 text-xs font-semibold text-[#e7bc70] transition hover:bg-[#d6aa55]/10"
                                 >
-                                  Episodes →
+                                  Episodes
                                 </a>
                               </div>
                             )}

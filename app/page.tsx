@@ -1,4 +1,4 @@
-
+﻿
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -43,10 +43,56 @@ type Movie = {
   poster_url: string | null;
   backdrop_url: string | null;
   trailer_url: string | null;
+  video_url: string | null;
   country: string | null;
   is_featured: boolean;
 };
 
+function getYouTubeEmbedUrl(value: string): string | null {
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "https:") return null;
+
+    const host = url.hostname.toLowerCase();
+    let videoId = "";
+
+    if (
+      ["youtube.com", "www.youtube.com", "m.youtube.com",
+       "youtube-nocookie.com", "www.youtube-nocookie.com"].includes(host)
+    ) {
+      if (url.pathname === "/watch") {
+        videoId = url.searchParams.get("v") || "";
+      } else if (url.pathname.startsWith("/embed/")) {
+        videoId = url.pathname.split("/")[2] || "";
+      }
+    } else if (host === "youtu.be") {
+      videoId = url.pathname.replace(/^\/+/, "").split("/")[0] || "";
+    }
+
+    if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return null;
+
+    return `https://www.youtube-nocookie.com/embed/${videoId}`;
+  } catch {
+    return null;
+  }
+}
+
+function isDirectVideoUrl(value: string): boolean {
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" && /\.(mp4|webm|ogg)$/i.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function isSafeMovieUrl(value: string): boolean {
+  try {
+    return new URL(value.trim()).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
 const categories = [
   "All",
   "Action",
@@ -102,9 +148,11 @@ export default function Home() {
   const [error, setError] = useState("");
 
   const [accountUser, setAccountUser] = useState<User | null>(null);
-  const [profileName, setProfileName] = useState("");
-  const [accountLoading, setAccountLoading] = useState(true);
+const [profileName, setProfileName] = useState("");
+const [accountLoading, setAccountLoading] = useState(true);
 
+const [downloadLoading, setDownloadLoading] = useState(false);
+const [downloadError, setDownloadError] = useState("");
   // CHECK LOGIN SESSION
   useEffect(() => {
     let active = true;
@@ -195,7 +243,7 @@ export default function Home() {
       const { data, error } = await supabase
         .from("catalogue")
         .select(
-          "id, title, slug, description, content_type, genre, release_year, rating, poster_url, backdrop_url, trailer_url, country, is_featured"
+          "id, title, slug, description, content_type, genre, release_year, rating, poster_url, backdrop_url, trailer_url, video_url, country, is_featured"
         )
         .eq("status", "published")
         .order("created_at", { ascending: false });
@@ -370,7 +418,44 @@ export default function Home() {
     setSelectedEpisode(null);
     setSeriesError("");
   }
+async function handleMovieDownload() {
+  if (!selectedMovie || selectedMovie.content_type !== "movie") {
+    return;
+  }
 
+  if (accountLoading) return;
+
+  if (!accountUser) {
+    window.location.assign("/login");
+    return;
+  }
+
+  setDownloadLoading(true);
+  setDownloadError("");
+
+  const { data, error } = await supabase
+    .from("catalogue_downloads")
+    .select("download_url")
+    .eq("catalogue_id", selectedMovie.id)
+    .maybeSingle();
+
+  setDownloadLoading(false);
+
+  if (error) {
+    console.error("Movie download lookup error:", error.message);
+    setDownloadError("Unable to retrieve the download link. Please try again.");
+    return;
+  }
+
+  const downloadUrl = data?.download_url?.trim();
+
+  if (!downloadUrl || !isSafeMovieUrl(downloadUrl)) {
+    setDownloadError("A download is not currently available for this movie.");
+    return;
+  }
+
+  window.location.assign(downloadUrl);
+}
   function closeTitle() {
     setSelectedMovie(null);
     setSelectedSeason(null);
@@ -414,7 +499,7 @@ export default function Home() {
             <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#302719] via-[#191a20] to-[#090a0d] p-5 text-center">
               <div>
                 <span className="mb-3 block text-3xl text-[#d6b77d]">
-                  ✦
+                  ✓
                 </span>
                 <span className="text-sm font-semibold text-[#e4c58e]">
                   {item.title}
@@ -708,7 +793,7 @@ export default function Home() {
                           </span>
 
                           {activeProfile?.id === profile.id && (
-                            <span className="text-sm text-[#d6b77d]">✓</span>
+                            <span className="text-sm text-[#d6b77d]">Ã¢Å“â€œ</span>
                           )}
                         </button>
                       ))}
@@ -923,7 +1008,7 @@ export default function Home() {
                 className="inline-flex min-h-[54px] items-center justify-center gap-3 rounded-xl border border-white/25 bg-white/[0.06] px-7 py-4 text-sm font-bold text-white backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-[#d6b77d]/70 hover:bg-white/10"
               >
                 Browse collection
-                <span className="text-[#d6b77d]">↗</span>
+                <span className="text-[#d6b77d]">—</span>
               </a>
             </div>
 
@@ -1100,7 +1185,7 @@ export default function Home() {
 
         {!loading && !error && filteredTvShows.length === 0 && (
           <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] px-6 py-14 text-center">
-            <span className="text-3xl text-[#c6a36a]">✦</span>
+            <span className="text-3xl text-[#c6a36a]">✓</span>
             <p className="mt-4 text-sm font-semibold text-white">
               {tvShows.length === 0
                 ? "No published TV shows are available yet."
@@ -1533,7 +1618,7 @@ export default function Home() {
                                   rel="noopener noreferrer"
                                   className="inline-flex rounded-full border border-[#c6a36a]/50 px-5 py-3 text-xs font-semibold text-[#e4c58e] transition hover:bg-[#c6a36a]/10"
                                 >
-                                  Watch episode trailer ↗
+                                  Watch episode trailer —
                                 </a>
                               )}
                             </div>
@@ -1545,6 +1630,28 @@ export default function Home() {
                 )}
 
                 <div className="mt-7 flex flex-wrap gap-3">
+{selectedMovie.content_type === "movie" && (
+  <button
+    type="button"
+    onClick={() => void handleMovieDownload()}
+    disabled={accountLoading || downloadLoading}
+    className="inline-flex items-center justify-center rounded-full border border-[#c6a36a]/60 bg-[#c6a36a]/10 px-6 py-3 text-xs font-bold uppercase tracking-wide text-[#e4c58e] transition hover:bg-[#c6a36a]/20 disabled:cursor-not-allowed disabled:opacity-50"
+  >
+    {accountLoading
+      ? "Checking account..."
+      : downloadLoading
+        ? "Preparing download..."
+        : accountUser
+          ? "Download Movie"
+          : "Sign in to Download"}
+  </button>
+)}
+
+{downloadError && selectedMovie.content_type === "movie" && (
+  <p className="w-full text-xs text-amber-300" role="status">
+    {downloadError}
+  </p>
+)}
                   {selectedMovie.trailer_url ? (
                     <a
                       href={selectedMovie.trailer_url}
@@ -1552,7 +1659,7 @@ export default function Home() {
                       rel="noopener noreferrer"
                       className="inline-flex items-center justify-center rounded-full bg-gradient-to-r from-[#e1c590] to-[#b9945c] px-6 py-3 text-xs font-bold uppercase tracking-wide text-[#17130d] transition hover:brightness-110"
                     >
-                      Watch trailer ↗
+                      Watch trailer —
                     </a>
                   ) : (
                     <span className="rounded-full border border-white/15 px-5 py-3 text-xs text-[#85858c]">
@@ -1586,3 +1693,4 @@ export default function Home() {
     </main>
   );
 }
+
