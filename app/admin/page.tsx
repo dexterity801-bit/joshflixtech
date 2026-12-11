@@ -111,8 +111,9 @@ export default function AdminPage() {
   const [showMovieForm, setShowMovieForm] = useState(false);
   const [editingMovieId, setEditingMovieId] = useState<string | null>(null);
   const [movieForm, setMovieForm] = useState<ContentForm>(emptyMovieForm);
-  const [movieVideoFile, setMovieVideoFile] = useState<File | null>(null);
-  const [movieVideoPath, setMovieVideoPath] = useState("");
+ const [movieVideoFile, setMovieVideoFile] = useState<File | null>(null);
+const [movieVideoPath, setMovieVideoPath] = useState("");
+const [movieUploadStatus, setMovieUploadStatus] = useState("");
   const [showTvShowForm, setShowTvShowForm] = useState(false);
   const [editingTvShowId, setEditingTvShowId] = useState<string | null>(null);
   const [tvShowForm, setTvShowForm] = useState<ContentForm>(emptyTvShowForm);
@@ -480,9 +481,16 @@ export default function AdminPage() {
     let videoPath = existingVideoPath || null;
     let newlyUploadedVideoPath: string | null = null;
 
+
     if (movieVideoFile) {
-      const safeName = movieVideoFile.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+      const safeName = movieVideoFile.name.replace(
+        /[^a-zA-Z0-9._-]/g,
+        "-"
+      );
+
       const uploadPath = `movies/${slug}/${Date.now()}-${safeName}`;
+
+      setMovieUploadStatus("Uploading movie to private storage...");
 
       try {
         const { error: uploadError } = await supabase.storage
@@ -491,21 +499,30 @@ export default function AdminPage() {
             cacheControl: "3600",
             upsert: false,
             contentType:
-  movieVideoFile.type ||
-  (movieVideoFile.name.toLowerCase().endsWith(".mkv")
-    ? "video/x-matroska"
-    : "application/octet-stream"),
+              movieVideoFile.type ||
+              (movieVideoFile.name.toLowerCase().endsWith(".mkv")
+                ? "video/x-matroska"
+                : "application/octet-stream"),
           });
 
-        if (uploadError) throw new Error(uploadError.message);
+        if (uploadError) {
+          throw new Error(uploadError.message);
+        }
 
         videoPath = uploadPath;
         newlyUploadedVideoPath = uploadPath;
+
+        setMovieUploadStatus(
+          "Video uploaded successfully. Saving movie details..."
+        );
       } catch (uploadError) {
         const uploadMessage =
           uploadError instanceof Error
             ? uploadError.message
             : "Unknown storage upload error.";
+
+        setMovieUploadStatus("Movie upload failed.");
+
         setMessage(`Could not upload movie video: ${uploadMessage}`);
         setMessageType("error");
         setBusy(false);
@@ -1696,11 +1713,21 @@ export default function AdminPage() {
                         id="movie-video-file"
                         type="file"
                         accept="video/*,.mkv,.mp4,.webm,.mov,.avi,.m4v"
-                        onChange={(event) =>
-                          setMovieVideoFile(event.target.files?.[0] ?? null)
-                        }
+onChange={(event) => {
+  setMovieVideoFile(event.target.files?.[0] ?? null);
+  setMovieUploadStatus("");
+}}
                         className="mt-3 block w-full text-sm text-gray-300 file:mr-4 file:rounded-full file:border-0 file:bg-[#d6aa55] file:px-5 file:py-2 file:font-semibold file:text-black hover:file:bg-[#e7bc70]"
                       />
+
+
+                      {movieUploadStatus && (
+                        <div className="mt-4 rounded-lg border border-[#d6aa55]/30 bg-[#d6aa55]/10 px-4 py-3">
+                          <p className="text-sm font-medium text-[#e7bc70]">
+                            {movieUploadStatus}
+                          </p>
+                        </div>
+                      )}
 
                       {movieVideoFile && (
                         <p className="mt-3 text-sm text-green-400">
@@ -1784,6 +1811,7 @@ export default function AdminPage() {
                         setMovieForm(emptyMovieForm);
                         setMovieVideoPath("");
                         setMovieVideoFile(null);
+                        setMovieUploadStatus("");
                         setEditingMovieId(null);
                         setShowMovieForm(false);
                       }}
