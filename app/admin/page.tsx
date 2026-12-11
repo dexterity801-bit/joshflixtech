@@ -13,10 +13,29 @@ type CatalogueItem = {
   country: string | null;
   status: "draft" | "published";
   is_featured: boolean;
+  is_premium: boolean;
   created_at: string;
 };
 
 type ViewState = "checking" | "signed-out" | "not-admin" | "dashboard";
+
+type ContentForm = {
+  title: string;
+  slug: string;
+  description: string;
+  release_year: string;
+  country: string;
+  rating: string;
+  genre: string;
+  poster_url: string;
+  backdrop_url: string;
+  trailer_url: string;
+  video_url: string;
+  video_path: string;
+  download_url: string;
+  status: "draft" | "published";
+  is_premium: "true" | "false";
+};
 
 const countryOptions = [
   { code: "NG", name: "Nigeria", flag: "" },
@@ -47,7 +66,7 @@ function getCountryLabel(code: string | null) {
   return country ? country.name : code;
 }
 
-const emptyMovieForm = {
+const emptyMovieForm: ContentForm = {
   title: "",
   slug: "",
   description: "",
@@ -59,11 +78,13 @@ const emptyMovieForm = {
   backdrop_url: "",
   trailer_url: "",
   video_url: "",
+  video_path: "",
   download_url: "",
-  status: "draft" as "draft" | "published",
+  status: "draft",
+  is_premium: "false",
 };
 
-const emptyTvShowForm = {
+const emptyTvShowForm: ContentForm = {
   ...emptyMovieForm,
 };
 
@@ -89,12 +110,13 @@ export default function AdminPage() {
   const [adminEmail, setAdminEmail] = useState("");
   const [showMovieForm, setShowMovieForm] = useState(false);
   const [editingMovieId, setEditingMovieId] = useState<string | null>(null);
-  const [movieForm, setMovieForm] = useState(emptyMovieForm);
+  const [movieForm, setMovieForm] = useState<ContentForm>(emptyMovieForm);
+  const [movieVideoFile, setMovieVideoFile] = useState<File | null>(null);
+  const [movieVideoPath, setMovieVideoPath] = useState("");
   const [showTvShowForm, setShowTvShowForm] = useState(false);
   const [editingTvShowId, setEditingTvShowId] = useState<string | null>(null);
-  const [tvShowForm, setTvShowForm] = useState(emptyTvShowForm);
+  const [tvShowForm, setTvShowForm] = useState<ContentForm>(emptyTvShowForm);
 
-  // FEATURED CONTENT STATE
   const [featuredId, setFeaturedId] = useState("");
   const [featuredLoading, setFeaturedLoading] = useState(false);
   const [featuredSaving, setFeaturedSaving] = useState(false);
@@ -106,7 +128,7 @@ export default function AdminPage() {
     const { data, error } = await supabase
       .from("catalogue")
       .select(
-        "id, title, content_type, release_year, country, status, is_featured, created_at"
+        "id, title, content_type, release_year, country, status, is_featured, is_premium, created_at"
       )
       .order("created_at", { ascending: false });
 
@@ -230,7 +252,6 @@ export default function AdminPage() {
     }));
   };
 
-  // Record administrator actions in the activity logs.
   const recordAdminActivity = async (
     action: string,
     description: string,
@@ -272,7 +293,6 @@ export default function AdminPage() {
     }
   };
 
-  // SAVE THE SELECTED FEATURED TITLE
   const handleSaveFeatured = async () => {
     if (!featuredId) {
       setMessage("Please select a published movie or TV show first.");
@@ -293,8 +313,6 @@ export default function AdminPage() {
     setFeaturedSaving(true);
     setMessage("");
 
-    // Clear the previous featured title first because the database
-    // has a unique index that allows only one featured title.
     const { error: clearError } = await supabase
       .from("catalogue")
       .update({ is_featured: false })
@@ -339,11 +357,8 @@ export default function AdminPage() {
     setFeaturedSaving(false);
   };
 
-  // CLEAR THE CURRENT FEATURED TITLE
   const handleClearFeatured = async () => {
-    const currentFeatured = items.find(
-      (item) => item.id === featuredId
-    );
+    const currentFeatured = items.find((item) => item.id === featuredId);
 
     setFeaturedSaving(true);
     setMessage("");
@@ -424,6 +439,80 @@ export default function AdminPage() {
       return;
     }
 
+    const allowedVideoFile =
+      movieVideoFile &&
+      (movieVideoFile.type.startsWith("video/") ||
+        /\.(mkv|mp4|webm|mov|avi|m4v)$/i.test(movieVideoFile.name));
+
+    if (movieVideoFile && !allowedVideoFile) {
+      setMessage(
+        "Please choose a supported video file (MKV, MP4, WEBM, MOV, AVI or M4V)."
+      );
+      setMessageType("error");
+      setBusy(false);
+      return;
+    }
+
+    if (movieVideoFile && movieVideoFile.size > 500 * 1024 * 1024) {
+      setMessage("The movie video must not exceed 500 MB.");
+      setMessageType("error");
+      setBusy(false);
+      return;
+    }
+
+    const existingVideoPath =
+      movieVideoPath || movieForm.video_path || "";
+
+    if (
+      movieForm.is_premium === "true" &&
+      movieForm.status === "published" &&
+      !movieVideoFile &&
+      !existingVideoPath
+    ) {
+      setMessage(
+        "Published Premium movies must have a video uploaded to private storage."
+      );
+      setMessageType("error");
+      setBusy(false);
+      return;
+    }
+
+    let videoPath = existingVideoPath || null;
+    let newlyUploadedVideoPath: string | null = null;
+
+    if (movieVideoFile) {
+      const safeName = movieVideoFile.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+      const uploadPath = `movies/${slug}/${Date.now()}-${safeName}`;
+
+      try {
+        const { error: uploadError } = await supabase.storage
+          .from("joshflixtech-videos")
+          .upload(uploadPath, movieVideoFile, {
+            cacheControl: "3600",
+            upsert: false,
+            contentType:
+  movieVideoFile.type ||
+  (movieVideoFile.name.toLowerCase().endsWith(".mkv")
+    ? "video/x-matroska"
+    : "application/octet-stream"),
+          });
+
+        if (uploadError) throw new Error(uploadError.message);
+
+        videoPath = uploadPath;
+        newlyUploadedVideoPath = uploadPath;
+      } catch (uploadError) {
+        const uploadMessage =
+          uploadError instanceof Error
+            ? uploadError.message
+            : "Unknown storage upload error.";
+        setMessage(`Could not upload movie video: ${uploadMessage}`);
+        setMessageType("error");
+        setBusy(false);
+        return;
+      }
+    }
+
     const genres = movieForm.genre
       .split(",")
       .map((item) => item.trim())
@@ -441,10 +530,14 @@ export default function AdminPage() {
       poster_url: movieForm.poster_url.trim() || null,
       backdrop_url: movieForm.backdrop_url.trim() || null,
       trailer_url: movieForm.trailer_url.trim() || null,
-      video_url: movieForm.video_url.trim() || null,
+      video_url: videoPath ? null : movieForm.video_url.trim() || null,
+      video_path: videoPath,
       status: movieForm.status,
+      is_premium: movieForm.is_premium === "true",
     };
+
     const wasEditing = Boolean(editingMovieId);
+    const previousVideoPath = existingVideoPath;
 
     const result = editingMovieId
       ? await supabase
@@ -462,6 +555,12 @@ export default function AdminPage() {
     const { data, error } = result;
 
     if (error) {
+      if (newlyUploadedVideoPath) {
+        await supabase.storage
+          .from("joshflixtech-videos")
+          .remove([newlyUploadedVideoPath]);
+      }
+
       setMessage(
         error.code === "23505"
           ? "That URL slug is already in use. Change the slug and try again."
@@ -475,10 +574,33 @@ export default function AdminPage() {
     const targetId = editingMovieId ?? data?.id;
 
     if (!targetId) {
+      if (newlyUploadedVideoPath) {
+        await supabase.storage
+          .from("joshflixtech-videos")
+          .remove([newlyUploadedVideoPath]);
+      }
+
       setMessage("Movie saved, but its ID could not be confirmed.");
       setMessageType("error");
       setBusy(false);
       return;
+    }
+
+    if (
+      newlyUploadedVideoPath &&
+      previousVideoPath &&
+      previousVideoPath !== newlyUploadedVideoPath
+    ) {
+      const { error: oldVideoRemovalError } = await supabase.storage
+        .from("joshflixtech-videos")
+        .remove([previousVideoPath]);
+
+      if (oldVideoRemovalError) {
+        console.warn(
+          "The new movie video was saved, but the previous file could not be removed:",
+          oldVideoRemovalError.message
+        );
+      }
     }
 
     const downloadUrl = movieForm.download_url.trim();
@@ -509,13 +631,15 @@ export default function AdminPage() {
 
     await recordAdminActivity(
       wasEditing ? "update_movie" : "create_movie",
-      wasEditing
-        ? `Updated movie: ${title}`
-        : `Added new movie: ${title}`,
+      `${wasEditing ? "Updated" : "Added"} ${
+        movieForm.is_premium === "true" ? "PREMIUM" : "FREE"
+      } movie: ${title}`,
       targetId
     );
 
     setMovieForm(emptyMovieForm);
+    setMovieVideoPath("");
+    setMovieVideoFile(null);
     setEditingMovieId(null);
     setShowMovieForm(false);
 
@@ -537,7 +661,7 @@ export default function AdminPage() {
     const { data, error } = await supabase
       .from("catalogue")
       .select(
-        "id, title, slug, description, genre, release_year, rating, poster_url, backdrop_url, trailer_url, video_url, status, content_type, country"
+        "id, title, slug, description, genre, release_year, rating, poster_url, backdrop_url, trailer_url, video_url, video_path, status, content_type, country, is_premium"
       )
       .eq("id", id)
       .eq("content_type", "movie")
@@ -582,10 +706,13 @@ export default function AdminPage() {
       backdrop_url: data.backdrop_url ?? "",
       trailer_url: data.trailer_url ?? "",
       video_url: data.video_url ?? "",
+      video_path: data.video_path ?? "",
       download_url: downloadData?.download_url ?? "",
       status: data.status === "published" ? "published" : "draft",
+      is_premium: data.is_premium ? "true" : "false",
     });
-
+    setMovieVideoPath(data.video_path ?? "");
+    setMovieVideoFile(null);
     setEditingMovieId(id);
     setShowMovieForm(true);
     setBusy(false);
@@ -626,6 +753,8 @@ export default function AdminPage() {
         setEditingMovieId(null);
         setShowMovieForm(false);
         setMovieForm(emptyMovieForm);
+        setMovieVideoPath("");
+        setMovieVideoFile(null);
       }
 
       await loadCatalogue();
@@ -697,6 +826,7 @@ export default function AdminPage() {
       backdrop_url: tvShowForm.backdrop_url.trim() || null,
       trailer_url: tvShowForm.trailer_url.trim() || null,
       status: tvShowForm.status,
+      is_premium: tvShowForm.is_premium === "true",
     };
 
     const wasEditing = Boolean(editingTvShowId);
@@ -732,9 +862,9 @@ export default function AdminPage() {
     if (targetId) {
       await recordAdminActivity(
         wasEditing ? "update_tv_show" : "create_tv_show",
-        wasEditing
-          ? `Updated TV show: ${title}`
-          : `Added new TV show: ${title}`,
+        `${wasEditing ? "Updated" : "Added"} ${
+          tvShowForm.is_premium === "true" ? "PREMIUM" : "FREE"
+        } TV show: ${title}`,
         targetId,
         "tv_show"
       );
@@ -762,7 +892,7 @@ export default function AdminPage() {
     const { data, error } = await supabase
       .from("catalogue")
       .select(
-        "id, title, slug, description, genre, release_year, rating, poster_url, backdrop_url, trailer_url, status, content_type, country"
+        "id, title, slug, description, genre, release_year, rating, poster_url, backdrop_url, trailer_url, status, content_type, country, is_premium"
       )
       .eq("id", id)
       .eq("content_type", "tv_show")
@@ -792,8 +922,10 @@ export default function AdminPage() {
       backdrop_url: data.backdrop_url ?? "",
       trailer_url: data.trailer_url ?? "",
       video_url: "",
+      video_path: "",
       download_url: "",
       status: data.status === "published" ? "published" : "draft",
+      is_premium: data.is_premium ? "true" : "false",
     });
 
     setEditingTvShowId(id);
@@ -849,9 +981,7 @@ export default function AdminPage() {
     (item) => item.status === "published"
   );
 
-  const currentFeatured = items.find(
-    (item) => item.id === featuredId
-  );
+  const currentFeatured = items.find((item) => item.id === featuredId);
 
   const publishedCount = items.filter(
     (item) => item.status === "published"
@@ -868,8 +998,34 @@ export default function AdminPage() {
   const inputClass =
     "w-full rounded-xl border border-white/15 bg-black/30 px-4 py-3 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-[#d6aa55]";
 
-  const labelClass =
-    "mb-2 block text-sm font-semibold text-gray-300";
+  const labelClass = "mb-2 block text-sm font-semibold text-gray-300";
+
+  const accessSelect = (
+    value: "true" | "false",
+    onChange: (value: "true" | "false") => void,
+    id: string
+  ) => (
+    <div>
+      <label htmlFor={id} className={labelClass}>
+        Content access
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(event) =>
+          onChange(event.target.value as "true" | "false")
+        }
+        className={inputClass}
+      >
+        <option value="false">Free — available to all users</option>
+        <option value="true">Premium — requires an active paid subscription</option>
+      </select>
+      <p className="mt-2 text-xs leading-5 text-gray-500">
+        Premium classification is saved with this title. Playback access must
+        also be enforced by the protected media-access system.
+      </p>
+    </div>
+  );
 
   return (
     <main className="min-h-screen bg-[#08090d] text-white">
@@ -920,7 +1076,6 @@ export default function AdminPage() {
                 <label htmlFor="admin-email" className={labelClass}>
                   Email address
                 </label>
-
                 <input
                   id="admin-email"
                   type="email"
@@ -937,7 +1092,6 @@ export default function AdminPage() {
                 <label htmlFor="admin-password" className={labelClass}>
                   Password
                 </label>
-
                 <input
                   id="admin-password"
                   type="password"
@@ -1076,7 +1230,6 @@ export default function AdminPage() {
               ))}
             </section>
 
-            {/* FEATURED CONTENT MANAGEMENT */}
             <section className="mt-8 rounded-2xl border border-[#d6aa55]/40 bg-[#111219] p-6 sm:p-8">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
@@ -1222,7 +1375,6 @@ export default function AdminPage() {
                   <p className="text-lg font-bold text-[#e7bc70]">
                     Season Manager
                   </p>
-
                   <p className="mt-2 text-sm text-gray-400">
                     Create, edit and organise seasons for your TV shows.
                   </p>
@@ -1235,7 +1387,6 @@ export default function AdminPage() {
                   <p className="text-lg font-bold text-[#e7bc70]">
                     Episode Manager
                   </p>
-
                   <p className="mt-2 text-sm text-gray-400">
                     Add and manage episode details, trailers and full video links.
                   </p>
@@ -1248,7 +1399,6 @@ export default function AdminPage() {
                   <p className="text-lg font-bold text-[#e7bc70]">
                     Media Library
                   </p>
-
                   <p className="mt-2 text-sm text-gray-400">
                     Upload, preview and manage movie posters, thumbnails and videos.
                   </p>
@@ -1265,7 +1415,6 @@ export default function AdminPage() {
               </div>
             </section>
 
-            {/* MOVIE MANAGEMENT */}
             <section className="mt-8 rounded-2xl border border-white/10 bg-[#111219] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
@@ -1405,6 +1554,18 @@ export default function AdminPage() {
                     </div>
 
                     <div className="sm:col-span-2">
+                      {accessSelect(
+                        movieForm.is_premium,
+                        (value) =>
+                          setMovieForm((current) => ({
+                            ...current,
+                            is_premium: value,
+                          })),
+                        "movie-access"
+                      )}
+                    </div>
+
+                    <div className="sm:col-span-2">
                       <label htmlFor="movie-description" className={labelClass}>
                         Description
                       </label>
@@ -1525,6 +1686,41 @@ export default function AdminPage() {
                         Only use content you own or have permission to distribute.
                       </p>
                     </div>
+
+                    <div className="sm:col-span-2 rounded-xl border border-[#d6aa55]/30 bg-white/[0.03] p-4">
+                      <label htmlFor="movie-video-file" className={labelClass}>
+                        Upload Full Movie Video (Private Storage)
+                      </label>
+
+                      <input
+                        id="movie-video-file"
+                        type="file"
+                        accept="video/*,.mkv,.mp4,.webm,.mov,.avi,.m4v"
+                        onChange={(event) =>
+                          setMovieVideoFile(event.target.files?.[0] ?? null)
+                        }
+                        className="mt-3 block w-full text-sm text-gray-300 file:mr-4 file:rounded-full file:border-0 file:bg-[#d6aa55] file:px-5 file:py-2 file:font-semibold file:text-black hover:file:bg-[#e7bc70]"
+                      />
+
+                      {movieVideoFile && (
+                        <p className="mt-3 text-sm text-green-400">
+                          Selected: {movieVideoFile.name}
+                        </p>
+                      )}
+
+                      {!movieVideoFile && movieVideoPath && (
+                        <p className="mt-3 text-sm text-green-400">
+                          A private movie video is already uploaded.
+                        </p>
+                      )}
+
+                      <p className="mt-2 text-xs leading-5 text-gray-500">
+                        Upload the actual movie file to your private
+                        joshflixtech-videos storage bucket. Maximum size: 500 MB.
+                        The video will not be publicly accessible.
+                      </p>
+                    </div>
+
                     <div className="sm:col-span-2">
                       <label htmlFor="movie-download" className={labelClass}>
                         Download URL
@@ -1547,6 +1743,7 @@ export default function AdminPage() {
                         if downloads are not available for this movie.
                       </p>
                     </div>
+
                     <div>
                       <label htmlFor="movie-status" className={labelClass}>
                         Publication status
@@ -1585,6 +1782,8 @@ export default function AdminPage() {
                       type="button"
                       onClick={() => {
                         setMovieForm(emptyMovieForm);
+                        setMovieVideoPath("");
+                        setMovieVideoFile(null);
                         setEditingMovieId(null);
                         setShowMovieForm(false);
                       }}
@@ -1603,7 +1802,6 @@ export default function AdminPage() {
               )}
             </section>
 
-            {/* TV SHOW MANAGEMENT */}
             <section className="mt-8 rounded-2xl border border-white/10 bg-[#111219] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
@@ -1631,7 +1829,9 @@ export default function AdminPage() {
                   className="mt-7 space-y-5 border-t border-white/10 pt-6"
                 >
                   <h3 className="text-lg font-bold">
-                    {editingTvShowId ? "Edit TV Show Details" : "Add TV Show Details"}
+                    {editingTvShowId
+                      ? "Edit TV Show Details"
+                      : "Add TV Show Details"}
                   </h3>
 
                   <div className="grid gap-5 sm:grid-cols-2">
@@ -1740,6 +1940,18 @@ export default function AdminPage() {
                         className={inputClass}
                         placeholder="8.5"
                       />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      {accessSelect(
+                        tvShowForm.is_premium,
+                        (value) =>
+                          setTvShowForm((current) => ({
+                            ...current,
+                            is_premium: value,
+                          })),
+                        "tv-show-access"
+                      )}
                     </div>
 
                     <div className="sm:col-span-2">
@@ -1896,7 +2108,6 @@ export default function AdminPage() {
               )}
             </section>
 
-            {/* CONTENT CATALOGUE */}
             <section className="mt-8 overflow-hidden rounded-2xl border border-white/10 bg-[#111219]">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-5 sm:px-6">
                 <div>
@@ -1925,11 +2136,12 @@ export default function AdminPage() {
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[700px] text-left text-sm">
+                  <table className="w-full min-w-[780px] text-left text-sm">
                     <thead className="bg-white/[0.03] text-xs uppercase tracking-wider text-gray-500">
                       <tr>
                         <th className="px-5 py-4 font-semibold sm:px-6">Title</th>
                         <th className="px-5 py-4 font-semibold">Type</th>
+                        <th className="px-5 py-4 font-semibold">Access</th>
                         <th className="px-5 py-4 font-semibold">Country</th>
                         <th className="px-5 py-4 font-semibold">Year</th>
                         <th className="px-5 py-4 font-semibold">Status</th>
@@ -1956,6 +2168,18 @@ export default function AdminPage() {
                             {item.content_type === "tv_show"
                               ? "TV show"
                               : "Movie"}
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <span
+                              className={`rounded-full px-3 py-1 text-xs font-bold ${
+                                item.is_premium
+                                  ? "border border-[#d6aa55]/30 bg-[#d6aa55]/10 text-[#e7bc70]"
+                                  : "bg-emerald-500/10 text-emerald-300"
+                              }`}
+                            >
+                              {item.is_premium ? "PREMIUM" : "FREE"}
+                            </span>
                           </td>
 
                           <td className="px-5 py-4 text-gray-400">

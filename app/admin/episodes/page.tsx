@@ -43,6 +43,7 @@ type Episode = {
   video_url: string | null;
   video_path: string | null;
   status: string;
+  is_premium: boolean;
 };
 
 const emptyForm = {
@@ -54,6 +55,7 @@ const emptyForm = {
   trailer_url: "",
   video_url: "",
   status: "published",
+  is_premium: "false",
 };
 
 export default function ManageEpisodesPage() {
@@ -83,7 +85,6 @@ export default function ManageEpisodesPage() {
   const [videoError, setVideoError] = useState("");
   const [selectedVideoPath, setSelectedVideoPath] = useState("");
 
-  // Record administrator actions in the Activity Logs.
   async function recordAdminActivity(
     action: string,
     description: string,
@@ -211,7 +212,9 @@ export default function ManageEpisodesPage() {
           mimeType.startsWith("video/") ||
           /\.(mp4|webm|mov|m4v|mkv|ogv)$/i.test(item.name);
 
-        if (isVideo) collected.push({ name: item.name, path });
+        if (isVideo) {
+          collected.push({ name: item.name, path });
+        }
       }
     }
 
@@ -367,7 +370,7 @@ export default function ManageEpisodesPage() {
   }
 
   function resetForm() {
-    setForm(emptyForm);
+    setForm({ ...emptyForm });
     setSelectedVideoPath("");
     setEditingId(null);
   }
@@ -386,6 +389,7 @@ export default function ManageEpisodesPage() {
       trailer_url: episode.trailer_url || "",
       video_url: episode.video_url || "",
       status: episode.status || "published",
+      is_premium: episode.is_premium ? "true" : "false",
     });
 
     setSelectedVideoPath(episode.video_path || "");
@@ -430,6 +434,7 @@ export default function ManageEpisodesPage() {
       video_url: selectedVideoPath ? null : form.video_url.trim() || null,
       video_path: selectedVideoPath || null,
       status: form.status,
+      is_premium: form.is_premium === "true",
     };
 
     let targetId: string;
@@ -482,9 +487,13 @@ export default function ManageEpisodesPage() {
       seasons.find((season) => season.id === selectedSeason)?.title ||
       "Unknown season";
 
+    const accessLabel =
+      episodeData.is_premium ? "Premium" : "Free";
+
     const description =
       `${wasEditing ? "Updated" : "Created"} episode ${episodeNumber}: ` +
-      `${episodeData.title} in ${showTitle} — ${seasonTitle}`;
+      `${episodeData.title} in ${showTitle} — ${seasonTitle}. ` +
+      `Access: ${accessLabel}.`;
 
     await recordAdminActivity(
       wasEditing ? "update_episode" : "create_episode",
@@ -540,7 +549,9 @@ export default function ManageEpisodesPage() {
       id
     );
 
-    if (editingId === id) resetForm();
+    if (editingId === id) {
+      resetForm();
+    }
 
     setMessage("Episode deleted successfully.");
     await loadEpisodes(selectedSeason);
@@ -548,7 +559,7 @@ export default function ManageEpisodesPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-[#080b12] text-white flex items-center justify-center">
+      <main className="flex min-h-screen items-center justify-center bg-[#080b12] text-white">
         <p className="text-gray-300">Loading episode manager...</p>
       </main>
     );
@@ -556,13 +567,15 @@ export default function ManageEpisodesPage() {
 
   if (!authorized) {
     return (
-      <main className="min-h-screen bg-[#080b12] text-white flex items-center justify-center p-6">
+      <main className="flex min-h-screen items-center justify-center bg-[#080b12] p-6 text-white">
         <div className="max-w-md text-center">
           <h1 className="text-2xl font-bold">Access restricted</h1>
           <p className="mt-3 text-gray-400">
             You must sign in with an administrator account to manage episodes.
           </p>
+
           {message && <p className="mt-4 text-red-400">{message}</p>}
+
           <Link href="/admin" className="mt-6 inline-block text-[#e7bc70]">
             Return to Admin
           </Link>
@@ -579,7 +592,9 @@ export default function ManageEpisodesPage() {
             <p className="text-sm font-semibold uppercase tracking-[0.3em] text-[#e7bc70]">
               Joshflixtech
             </p>
+
             <h1 className="mt-2 text-3xl font-bold">Episode Manager</h1>
+
             <p className="mt-2 text-gray-400">
               Add, edit and manage full TV show episodes.
             </p>
@@ -634,6 +649,7 @@ export default function ManageEpisodesPage() {
               className="w-full rounded-lg border border-white/10 bg-[#080b12] p-3 text-white"
             >
               <option value="">Choose a TV show</option>
+
               {shows.map((show) => (
                 <option key={show.id} value={show.id}>
                   {show.title}
@@ -657,6 +673,7 @@ export default function ManageEpisodesPage() {
               className="w-full rounded-lg border border-white/10 bg-[#080b12] p-3 text-white disabled:opacity-50"
             >
               <option value="">Choose a season</option>
+
               {seasons.map((season) => (
                 <option key={season.id} value={season.id}>
                   {season.title} (Season {season.season_number})
@@ -677,6 +694,7 @@ export default function ManageEpisodesPage() {
                 <label className="mb-2 block text-sm text-gray-300">
                   Episode Number
                 </label>
+
                 <input
                   type="number"
                   min="1"
@@ -693,6 +711,7 @@ export default function ManageEpisodesPage() {
                 <label className="mb-2 block text-sm text-gray-300">
                   Episode Title
                 </label>
+
                 <input
                   required
                   value={form.title}
@@ -708,6 +727,7 @@ export default function ManageEpisodesPage() {
                 <label className="mb-2 block text-sm text-gray-300">
                   Duration (minutes)
                 </label>
+
                 <input
                   type="number"
                   min="1"
@@ -724,6 +744,7 @@ export default function ManageEpisodesPage() {
                 <label className="mb-2 block text-sm text-gray-300">
                   Publishing Status
                 </label>
+
                 <select
                   value={form.status}
                   onChange={(event) =>
@@ -735,12 +756,39 @@ export default function ManageEpisodesPage() {
                   <option value="draft">Draft</option>
                 </select>
               </div>
+
+              <div>
+                <label className="mb-2 block text-sm text-gray-300">
+                  Content Access
+                </label>
+
+                <select
+                  value={form.is_premium}
+                  onChange={(event) =>
+                    updateField("is_premium", event.target.value)
+                  }
+                  className="w-full rounded-lg border border-white/10 bg-[#080b12] p-3"
+                >
+                  <option value="false">
+                    Free — Available to everyone
+                  </option>
+
+                  <option value="true">
+                    Premium — Requires paid subscription
+                  </option>
+                </select>
+
+                <p className="mt-2 text-xs text-gray-400">
+                  Premium episodes require an active paid subscription.
+                </p>
+              </div>
             </div>
 
             <div>
               <label className="mb-2 block text-sm text-gray-300">
                 Episode Description
               </label>
+
               <textarea
                 rows={4}
                 value={form.description}
@@ -756,6 +804,7 @@ export default function ManageEpisodesPage() {
               <label className="mb-2 block text-sm text-gray-300">
                 Episode Thumbnail / Still Image
               </label>
+
               <input
                 type="url"
                 value={form.still_url}
@@ -782,6 +831,7 @@ export default function ManageEpisodesPage() {
                   <p className="mb-2 text-xs text-gray-400">
                     Thumbnail preview
                   </p>
+
                   <img
                     src={form.still_url}
                     alt="Episode thumbnail preview"
@@ -795,6 +845,7 @@ export default function ManageEpisodesPage() {
               <label className="mb-2 block text-sm text-gray-300">
                 Trailer URL (optional)
               </label>
+
               <input
                 type="url"
                 value={form.trailer_url}
@@ -821,7 +872,9 @@ export default function ManageEpisodesPage() {
                 disabled={videoLoading}
                 className="rounded-lg border border-[#e7bc70]/50 px-4 py-2 text-sm text-[#e7bc70] disabled:opacity-50"
               >
-                {videoLoading ? "Loading videos..." : "Load Videos from Media Library"}
+                {videoLoading
+                  ? "Loading videos..."
+                  : "Load Videos from Media Library"}
               </button>
 
               {videoError && (
@@ -833,11 +886,15 @@ export default function ManageEpisodesPage() {
                   value={selectedVideoPath}
                   onChange={(event) => {
                     setSelectedVideoPath(event.target.value);
-                    if (event.target.value) updateField("video_url", "");
+
+                    if (event.target.value) {
+                      updateField("video_url", "");
+                    }
                   }}
                   className="mt-4 w-full rounded-lg border border-white/10 bg-[#080b12] p-3 text-white"
                 >
                   <option value="">Choose a private video</option>
+
                   {videoFiles.map((file) => (
                     <option key={file.path} value={file.path}>
                       {file.name}
@@ -863,14 +920,18 @@ export default function ManageEpisodesPage() {
                 value={form.video_url}
                 onChange={(event) => {
                   updateField("video_url", event.target.value);
-                  if (event.target.value) setSelectedVideoPath("");
+
+                  if (event.target.value) {
+                    setSelectedVideoPath("");
+                  }
                 }}
                 placeholder="https://example.com/full-episode.mp4"
                 className="w-full rounded-lg border border-white/10 bg-[#080b12] p-3 text-white"
               />
 
               <p className="mt-2 text-xs text-gray-400">
-                Private videos stay in your private storage bucket. External direct video URLs are also supported.
+                Private videos stay in your private storage bucket. External
+                direct video URLs are also supported.
               </p>
             </div>
 
@@ -903,6 +964,7 @@ export default function ManageEpisodesPage() {
         <section className="rounded-2xl border border-white/10 bg-[#111722] p-5 sm:p-7">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-bold">Episodes</h2>
+
             <span className="text-sm text-gray-400">
               {episodes.length} episode(s)
             </span>
@@ -930,8 +992,20 @@ export default function ManageEpisodesPage() {
 
                     <h3 className="mt-1 font-semibold">{episode.title}</h3>
 
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {episode.is_premium ? (
+                        <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-300">
+                          PREMIUM
+                        </span>
+                      ) : (
+                        <span className="rounded-full border border-green-400/30 bg-green-400/10 px-3 py-1 text-xs font-semibold text-green-300">
+                          FREE
+                        </span>
+                      )}
+                    </div>
+
                     {episode.duration_minutes && (
-                      <p className="mt-1 text-sm text-gray-400">
+                      <p className="mt-2 text-sm text-gray-400">
                         Duration: {episode.duration_minutes} minutes
                       </p>
                     )}
@@ -989,6 +1063,7 @@ export default function ManageEpisodesPage() {
                   <h2 className="text-xl font-bold">
                     Choose from Media Library
                   </h2>
+
                   <p className="mt-1 text-sm text-gray-400">
                     Select an image to use as this episode's thumbnail.
                   </p>

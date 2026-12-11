@@ -608,6 +608,7 @@ function WatchEpisodeContent({ episodeId }: { episodeId: string }) {
         >
           {playbackUrl ? (
             <div>
+            <div className="relative bg-black"> 
               <video
                 ref={videoRef}
                 src={playbackUrl}
@@ -704,7 +705,12 @@ function WatchEpisodeContent({ episodeId }: { episodeId: string }) {
                   )
                 }
               />
-
+              <div className="pointer-events-none absolute bottom-5 right-5 z-10 select-none">
+                <span className="rounded-md border border-white/10 bg-black/40 px-3 py-2 text-xs font-black tracking-[0.2em] text-white/75 shadow-lg backdrop-blur-sm md:text-sm">
+                  JOSHFLIXTECH
+                </span>
+              </div>
+            </div>
               <div className="bg-gradient-to-t from-black to-[#111318] p-4 md:p-6">
                 <input
                   type="range"

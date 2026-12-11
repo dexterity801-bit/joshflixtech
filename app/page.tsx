@@ -418,44 +418,69 @@ const [downloadError, setDownloadError] = useState("");
     setSelectedEpisode(null);
     setSeriesError("");
   }
-async function handleMovieDownload() {
-  if (!selectedMovie || selectedMovie.content_type !== "movie") {
-    return;
+  async function handleMovieDownload() {
+    if (!selectedMovie || selectedMovie.content_type !== "movie") {
+      return;
+    }
+
+    if (accountLoading || downloadLoading) return;
+
+    if (!accountUser) {
+      window.location.assign("/login");
+      return;
+    }
+
+    setDownloadLoading(true);
+    setDownloadError("");
+
+    try {
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+
+      if (sessionError || !session?.access_token) {
+        setDownloadError("Your session has expired. Please sign in again.");
+        return;
+      }
+
+      const response = await fetch("/api/media/download", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ movieId: selectedMovie.id }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        setDownloadError(
+          result?.error || "You are not authorised to download this movie."
+        );
+        return;
+      }
+
+      const downloadUrl = result?.downloadUrl;
+
+      if (
+        typeof downloadUrl !== "string" ||
+        !isSafeMovieUrl(downloadUrl)
+      ) {
+        setDownloadError("The movie download link is invalid.");
+        return;
+      }
+
+      window.location.assign(downloadUrl);
+    } catch (error) {
+      console.error("Movie download request failed:", error);
+      setDownloadError("Unable to prepare the download. Please try again.");
+        } finally {
+      setDownloadLoading(false);
+    }
   }
 
-  if (accountLoading) return;
-
-  if (!accountUser) {
-    window.location.assign("/login");
-    return;
-  }
-
-  setDownloadLoading(true);
-  setDownloadError("");
-
-  const { data, error } = await supabase
-    .from("catalogue_downloads")
-    .select("download_url")
-    .eq("catalogue_id", selectedMovie.id)
-    .maybeSingle();
-
-  setDownloadLoading(false);
-
-  if (error) {
-    console.error("Movie download lookup error:", error.message);
-    setDownloadError("Unable to retrieve the download link. Please try again.");
-    return;
-  }
-
-  const downloadUrl = data?.download_url?.trim();
-
-  if (!downloadUrl || !isSafeMovieUrl(downloadUrl)) {
-    setDownloadError("A download is not currently available for this movie.");
-    return;
-  }
-
-  window.location.assign(downloadUrl);
-}
   function closeTitle() {
     setSelectedMovie(null);
     setSelectedSeason(null);
